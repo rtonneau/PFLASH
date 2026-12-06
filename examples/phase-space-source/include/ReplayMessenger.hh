@@ -67,6 +67,8 @@ class ReplayMessenger : public G4UImessenger
   std::unique_ptr<G4UIcmdWithABool> fChemEnableCmd;
   std::unique_ptr<G4UIcmdWithADouble> fPhCmd;
   std::unique_ptr<G4UIcommand> fO2Cmd;
+  std::unique_ptr<G4UIdirectory> fPacketsDirectory;
+  std::unique_ptr<G4UIcmdWithAString> fPacketOutputCmd;
 };
 
 }  // namespace phsp

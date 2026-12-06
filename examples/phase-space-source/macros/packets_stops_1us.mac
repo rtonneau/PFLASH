@@ -1,0 +1,7 @@
+# phsp-replay packet export of the 2026-12-04__dose-rate-stops-1us phase space (all histories)
+/phsp/source/addFile D:/GEANT4-STUDIES/PFLASH/2026-12-04__dose-rate-stops-1us/runs/phsp/r001/output/record.phsp
+/phsp/source/baseSeed 20261204
+/phsp/packets/output lib
+/run/initialize
+/phsp/source/first 0
+/run/beamOn 22812

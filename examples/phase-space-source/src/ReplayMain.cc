@@ -54,7 +54,11 @@
 #include <stdlib.h>
 #endif
 
+#include "CaptureLibrary.hh"
 #include "DataNode.hh"
+#include "DrsPhysicsTag.hh"
+#include "HistorySeed.hh"
+#include "PrecursorPacket.hh"
 #include "JsonWriter.hh"
 #include "PhaseSpaceFormat.hh"
 #include "PhaseSpaceSource.hh"
@@ -449,6 +453,109 @@ DataNode MakeManifest(const Arguments& arguments, const EffectiveSettings& effec
   return manifest;
 }
 
+// Packet export (/phsp/packets/output): one dose-rate-study PrecursorPacket per
+// history with precursors, in global-index order, plus library.csv,
+// capture.json and phsp-packets.csv (README "Packet export"). Returns the
+// number of packets written.
+std::size_t WritePacketLibrary(const std::filesystem::path& dir, const std::vector<phsp::ReplayHistoryRow>& rows,
+                               const phsp::ReplaySource& source, double boxSideNm)
+{
+  std::filesystem::create_directories(dir);
+  std::vector<drs::LibraryEntry> entries;
+  DataNode skipped = DataNode::MakeArray();
+  std::ofstream map(dir / "phsp-packets.csv", std::ios::trunc);
+  if (!map) throw ExitError(1, "cannot write " + (dir / "phsp-packets.csv").string());
+  map << "packetIndex,globalIndex,fileId,historyIndex,stage1EventId,boxIx,boxIy,recordCount,stage1DepositEv,"
+         "stage2DepositEv,primaryEnergyEv,escapedEnergyEv,moleculeCount\n";
+  map.precision(17);
+  std::uint64_t dropped = 0;
+  double skippedDeposit = 0;
+  for (const auto& row : rows)
+  {
+    dropped += row.packetDroppedMolecules;
+    const std::uint64_t seed64 = phsp::HistorySeed(source.BaseSeed(), row.fileId, row.historyIndex);
+    long long seed = static_cast<long long>(seed64 & 0x7FFFFFFFFFFFFFFFull);
+    if (seed == 0) seed = 1;
+    if (row.packetMolecules.empty())
+    {
+      DataNode item = DataNode::MakeObject();
+      item.Add("physicsSeed", seed);
+      item.Add("energyDeposit_eV", row.stage2DepositEv);
+      item.Add("globalIndex", static_cast<long long>(row.globalIndex));
+      skipped.Push(item);
+      skippedDeposit += row.stage2DepositEv;
+      continue;
+    }
+    drs::PrecursorPacket packet;
+    packet.compatibilityTag = drs::kPacketCompatibilityTag;
+    packet.primaryParticle = row.primaryParticle;
+    packet.primaryEnergyEv = row.primaryEnergyEv;
+    packet.energyDepositEv = row.stage2DepositEv;
+    packet.escapedEnergyEv = row.escapedEnergyEv;
+    packet.captureHalfSideNm = boxSideNm / 2;
+    packet.captureTimeNs = drs::kPrecursorAgeNs;
+    packet.molecules = row.packetMolecules;
+    const std::size_t index = entries.size();
+    const auto path = dir / drs::PacketFileName(index);
+    try
+    {
+      std::ofstream out(path, std::ios::binary | std::ios::trunc);
+      if (!out) throw std::runtime_error("cannot open " + path.string());
+      drs::Write(out, packet);  // validates, including the energy balance
+      out.close();
+      if (!out) throw std::runtime_error("cannot finish writing " + path.string());
+    }
+    catch (const std::exception& e)
+    {
+      throw ExitError(1, "history " + std::to_string(row.globalIndex) + ": " + e.what());
+    }
+    entries.push_back(drs::MakeLibraryEntry(index, seed, packet));
+    map << index << ',' << row.globalIndex << ",0x" << std::hex << row.fileId << std::dec << ',' << row.historyIndex
+        << ',' << row.stage1EventId << ',' << row.boxIx << ',' << row.boxIy << ',' << row.recordCount << ','
+        << row.stage1DepositEv << ',' << row.stage2DepositEv << ',' << row.primaryEnergyEv << ','
+        << row.escapedEnergyEv << ',' << packet.molecules.size() << '\n';
+  }
+  if (entries.empty()) throw ExitError(1, "packet export: no history left a precursor in the box");
+  {
+    std::ofstream out(dir / drs::kLibraryIndexName, std::ios::trunc);
+    drs::WriteLibraryIndex(out, entries);
+    if (!out) throw ExitError(1, "cannot write library.csv");
+  }
+  const auto totals = drs::SumLibrary(entries);
+  DataNode summary = DataNode::MakeObject();
+  summary.Add("format", "drs-capture-summary");
+  summary.Add("formatVersion", 1LL);
+  summary.Add("compatibilityTag", drs::kPacketCompatibilityTag);
+  summary.Add("producer", "phsp-replay packet export (examples/phase-space-source)");
+  summary.Add("geant4Version", G4Version);
+  summary.Add("physics", "G4EmDNAPhysics_option2");
+  summary.Add("chemistry", "PureWater (copied network), IRT_syn; precursors taken at chemistry start (1 ps)");
+  summary.Add("captureHalfSide_nm", boxSideNm / 2);
+  summary.Add("captureTime_ns", drs::kPrecursorAgeNs);
+  summary.Add("baseSeed", static_cast<long long>(source.BaseSeed()));
+  DataNode files = DataNode::MakeArray();
+  for (const auto& f : source.Files()) files.Push(DataNode(f.string()));
+  summary.Add("phaseSpaceFiles", files);
+  summary.Add("historiesReplayed", static_cast<long long>(rows.size()));
+  summary.Add("packetCount", static_cast<long long>(totals.packetCount));
+  summary.Add("moleculeCount", static_cast<long long>(totals.moleculeCount));
+  summary.Add("energyDeposit_eV", totals.energyDepositEv);
+  summary.Add("meanBoxDepositPerPacket_eV", totals.energyDepositEv / totals.packetCount);
+  summary.Add("maxAbsEnergyResidual_eV", totals.maxAbsResidualEv);
+  summary.Add("droppedMoleculesOutsideBox", static_cast<long long>(dropped));
+  summary.Add("skippedEmptyDeposit_eV", skippedDeposit);
+  summary.Add("emptyHistories", "a history that left no precursor in the box makes no packet; it is listed in "
+                                "skippedEmptyEvents (physicsSeed = per-history seed, 63 bits) and counts as an "
+                                "empty crossing in history's rates");
+  summary.Add("skippedEmptyEvents", skipped);
+  {
+    std::ofstream out(dir / drs::kCaptureSummaryName, std::ios::trunc);
+    JsonWriter::Write(out, summary);
+    if (!out) throw ExitError(1, "cannot write capture.json");
+  }
+  return entries.size();
+}
+
 int Run(int argc, char** argv)
 {
   const Arguments arguments = ParseArguments(argc, argv);
@@ -485,6 +592,9 @@ int Run(int argc, char** argv)
   if (CurrentState() != G4State_Idle) throw ExitError(3, "Geant4 is not Idle after the macro");
   if (source.Runs().empty())
     throw ExitError(3, "the macro must replay histories (/phsp/source/first k, /run/beamOn N with N >= 1)");
+  if (!chemistry.packetOutput.empty() &&
+      (!chemistry.enabled || arguments.physics != phsp::ReplayPhysics::kOption2))
+    throw ExitError(3, "/phsp/packets/output needs the chemistry on and --physics option2 (packet tag)");
 
   const std::vector<phsp::ReplayHistoryRow> rows = results.SortedRows();
   std::uint64_t expected = 0;
@@ -509,7 +619,17 @@ int Run(int argc, char** argv)
     throw ExitError(1, e.what());
   }
   WriteHistoriesCsv(arguments.outputDir / "Histories.csv", rows, chemistry.enabled);
-  if (chemistry.enabled) WriteSpeciesCsv(arguments.outputDir / "Species.csv", rows);
+  std::size_t packetCount = 0;
+  if (!chemistry.packetOutput.empty())
+  {
+    // A relative packet directory is relative to --output (so a Study run keeps it in its output).
+    std::filesystem::path packetDir = chemistry.packetOutput;
+    if (packetDir.is_relative()) packetDir = arguments.outputDir / packetDir;
+    chemistry.packetOutput = packetDir.string();
+    packetCount = WritePacketLibrary(packetDir, rows, source, detector->BoxHalfSide() * 2 / nm);
+  }
+  else if (chemistry.enabled)
+    WriteSpeciesCsv(arguments.outputDir / "Species.csv", rows);
   {
     const auto manifestPath = arguments.outputDir / "Manifest.json";
     std::ofstream out(manifestPath, std::ios::trunc);
@@ -538,6 +658,7 @@ int Run(int argc, char** argv)
     done << " endTimeNs=" << G4Scheduler::Instance()->GetEndTime() / ns << " preChemOutsideBox=" << outside
          << " moleculesKilledOutsideWater=" << killed;
   }
+  if (!chemistry.packetOutput.empty()) done << " packets=" << packetCount << " packetDir=" << chemistry.packetOutput;
   done << " threads=" << effective.threads
        << " wallTimeS=" << results.WallTimeS() << " output=" << arguments.outputDir.string();
   std::cout << done.str() << std::endl;

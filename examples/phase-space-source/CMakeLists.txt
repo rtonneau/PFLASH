@@ -70,7 +70,9 @@ add_executable(phsp-replay
   src/PhaseSpaceSource.cc
   src/ReplayActions.cc
   src/ReplayMessenger.cc
-  src/RecordPhysicsList.cc)
+  src/RecordPhysicsList.cc
+  src/PrecursorPacket.cc
+  src/CaptureLibrary.cc)
 target_include_directories(phsp-replay SYSTEM PRIVATE ${Geant4_INCLUDE_DIRS})
 target_link_libraries(phsp-replay PRIVATE phspCore ${Geant4_LIBRARIES})
 
@@ -205,7 +207,7 @@ set(phspSmokeFile ${phspTestOutput}/record-smoke/t1/smoke.phsp)
 # (physics only). ReplayChemVariant: the same histories with the chemistry on,
 # dissolved O2 0 and 21 %: identical stage-2 deposits and pre-chemical counts
 # per history, less e_aq at the end time (1 us) with O2.
-foreach(check Repeat Energy ChemVariant)
+foreach(check Repeat Energy ChemVariant Packets)
   add_test(NAME Replay${check}
     COMMAND ${CMAKE_COMMAND}
       -DREPLAY=$<TARGET_FILE:phsp-replay>
@@ -293,6 +295,6 @@ if(WIN32)
   # The Geant4 DLLs are in <install>/bin.
   get_filename_component(phspGeant4BinDir "${Geant4_DIR}/../../../bin" ABSOLUTE)
   set_tests_properties(RecordSmoke RecordUsage RecordRejectsTouchingBoxes ${phspRecordRefusedTests} ReplayRepeat
-                       ReplayEnergy ReplayChemVariant ReplayMultiFile ${phspReplayFatalTests} ReplayUsage PROPERTIES
+                       ReplayEnergy ReplayChemVariant ReplayPackets ReplayMultiFile ${phspReplayFatalTests} ReplayUsage PROPERTIES
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${phspGeant4BinDir}")
 endif()

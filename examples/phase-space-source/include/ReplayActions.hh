@@ -59,6 +59,7 @@
 #include "G4UserTrackingAction.hh"
 #include "G4VPhysChemIO.hh"
 #include "G4VUserActionInitialization.hh"
+#include "PrecursorPacket.hh"
 #include "globals.hh"
 
 class G4LogicalVolume;
@@ -108,6 +109,13 @@ struct ReplayHistoryRow
   std::uint64_t moleculesKilledOutsideWater = 0;
   std::vector<double> speciesTimesNs;     // SpeciesTimeGrid(end time)
   std::vector<SpeciesSeries> species;     // sorted by name
+  // Packet export only (/phsp/packets/output).
+  bool packetCaptured = false;            // false: no precursor, the chemistry never started
+  std::string primaryParticle;            // "e-" when every record is an e-, else "mixed"
+  double primaryEnergyEv = 0;             // sum of the record kinetic energies
+  double escapedEnergyEv = 0;             // kinetic energy carried out of the box by killed tracks
+  std::uint64_t packetDroppedMolecules = 0;  // precursors outside the box (expected 0)
+  std::vector<drs::PacketMolecule> packetMolecules;
 };
 
 // Process-wide store of the replayed histories, shared by every thread.
@@ -160,6 +168,12 @@ class ReplayEventAction : public G4UserEventAction
   void AddDeposit(G4double deposit) { fDeposit += deposit; }
   const ReplayDetectorConstruction& Detector() const { return fDetector; }
   void CountTrackOutsideBox() { ++fTracksOutside; }
+  void SetPacketMode(G4bool on) { fPacketMode = on; }
+  void AddPrimary(const G4Track& track);
+  void AddEscaped(G4double kineticEnergy) { fEscaped += kineticEnergy; }
+  // ReplayTimeStepAction::StartProcessing in packet mode: read the 1 ps
+  // precursors from the delayed lists, then stop the scheduler.
+  void CapturePacket();
   // ReplayTimeStepAction::StartProcessing: the chemistry starts.
   void TakePreChemicalSnapshot();
 
@@ -175,6 +189,14 @@ class ReplayEventAction : public G4UserEventAction
   PreChemicalCounter* fPreChemical = nullptr;  // owned by the chemistry manager (SetPhysChemIO)
   G4bool fHaveSnapshot = false;
   PreChemicalCounts fSnapshot;
+  G4bool fPacketMode = false;
+  G4double fPrimaryEnergy = 0;
+  G4double fEscaped = 0;
+  G4bool fAllElectrons = true;
+  G4bool fCaptured = false;
+  std::string fCaptureError;
+  std::uint64_t fDropped = 0;
+  std::vector<drs::PacketMolecule> fMolecules;
 };
 
 class ReplaySteppingAction : public G4UserSteppingAction
@@ -216,7 +238,11 @@ class ReplayTimeStepAction : public G4UserTimeStepAction
 {
  public:
   explicit ReplayTimeStepAction(ReplayEventAction& eventAction) : fEventAction(eventAction) {}
-  void StartProcessing() override { fEventAction.TakePreChemicalSnapshot(); }
+  void StartProcessing() override
+  {
+    fEventAction.TakePreChemicalSnapshot();
+    fEventAction.CapturePacket();
+  }
 
  private:
   ReplayEventAction& fEventAction;

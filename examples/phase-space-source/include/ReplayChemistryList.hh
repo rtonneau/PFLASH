@@ -83,6 +83,10 @@ struct ReplayChemistrySettings
   double o2Molarity = 0;    // mol/L
   std::string o2Text = "0 M";  // as given to /phsp/chem/o2
   G4double chemMargin = kDefaultChemMargin;  // /phsp/geom/chemMargin
+  // Packet export (/phsp/packets/output): empty = off. When set, each history's
+  // 1 ps precursors are written as a dose-rate-study PrecursorPacket and the
+  // chemistry stage is stopped before its first step (README "Packet export").
+  std::string packetOutput;
 };
 
 // The fastest tracked species of the molecule table (the bulk "(B)"

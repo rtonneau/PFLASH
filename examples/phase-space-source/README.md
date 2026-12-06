@@ -846,6 +846,47 @@ identical and make both about 12 to 17 times faster. It changes the
 stage-1 physics of the files, so it stays off; it is an open option (see
 "Limits").
 
+### Packet export (dose-rate studies)
+
+`/phsp/packets/output <dir>` (PreInit) turns each replayed history into one
+**precursor packet** of `examples/dose-rate-study` (`PrecursorPacket.hh`), so
+that `history` (doseCutoff) can superpose phase-space tracks in one shared
+IRT_syn chemistry at a given dose rate. A relative `<dir>` is relative to
+`--output`.
+
+- Needs the chemistry on and `--physics option2` (exit 3 otherwise): the
+  packet tag `drs1_geant4-11.4.3_G4EmDNAPhysics_option2_PureWater_pH7_IRT_syn_age1ps`
+  names that physics, and `history` reads only packets with its own tag.
+- At `G4UserTimeStepAction::StartProcessing` the 1 ps delayed lists of
+  `G4ITTrackHolder` (ionised, excited, attached H2O and e_aq, before the
+  dissociation) are copied as `drs::CaptureRecorder` does, and the scheduler is
+  stopped before its first step: the export costs the physics only.
+- Energy ledger per packet: primary = sum of the record kinetic energies,
+  deposit = the stage-2 in-box deposit, escaped = the kinetic energy of the
+  tracks killed when they leave the box. `PrecursorPacket::Validate` requires
+  them to balance (1e-3 eV + 1e-6 of the primary).
+- A history with no precursor in the box makes no packet. It is listed in
+  `capture.json` `skippedEmptyEvents` and counts as an empty crossing (0 eV)
+  in `history`'s rates.
+- Output, in global-index order: `packet-NNNNN.txt`, `library.csv`,
+  `capture.json` (`drs-capture-summary`, half side = box side / 2) and
+  `phsp-packets.csv` (packet index -> global index, file ID, history index,
+  stage-1 event, box, deposits, molecule count). `physicsSeed` is the
+  per-history seed masked to 63 bits.
+- `PrecursorPacket.{hh,cc}`, `CaptureLibrary.{hh,cc}` (without the
+  capture.json reader) and `DrsPhysicsTag.hh` are copied from
+  `examples/dose-rate-study`, namespace `drs` kept.
+- CTest `ReplayPackets`: on the `RecordSmoke` file, packets + skipped =
+  histories, the library files agree, the packet molecules equal the
+  pre-chemical products of `Histories.csv`, and `--physics stage1` is refused.
+
+Measured on the 12215-history file of Study
+`2026-11-30__dose-rate-phsp-500keV` (16 threads): 11425 packets in 4.7 s of
+run time, `capture-check` OK (largest energy residual 1e-9 eV). The option2
+deposit per history is 862.6 +/- 12.7 eV against 901.6 +/- 13.7 eV in stage 1
+(paired z = -2.98): the stage-1 file was written with DNAFast off and Auger
+off, option2 has both on ("Stage-2 physics").
+
 ## Acceptance
 
 `scripts/acceptance.py` (Python 3, standard library only) runs the built

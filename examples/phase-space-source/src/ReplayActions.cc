@@ -12,7 +12,13 @@
 #include "G4DNAChemistryManager.hh"
 #include "G4Event.hh"
 #include "G4Exception.hh"
+#include "G4ElectronOccupancy.hh"
 #include "G4H2O.hh"
+#include "G4ITTrackHolder.hh"
+#include "G4Molecule.hh"
+#include "G4MoleculeDefinition.hh"
+#include "G4ParticleDefinition.hh"
+#include "G4TrackList.hh"
 #include "G4LogicalVolume.hh"
 #include "G4MolecularConfiguration.hh"
 #include "G4MoleculeCounter.hh"
@@ -120,6 +126,13 @@ void ReplayEventAction::BeginOfEventAction(const G4Event* event)
 {
   fDeposit = 0;
   fTracksOutside = 0;
+  fPrimaryEnergy = 0;
+  fEscaped = 0;
+  fAllElectrons = true;
+  fCaptured = false;
+  fCaptureError.clear();
+  fDropped = 0;
+  fMolecules.clear();
   if (!fChemistry) return;
   ResetMoleculesKilledOutsideWater();
   auto* chemistry = G4DNAChemistryManager::Instance();
@@ -136,6 +149,72 @@ void ReplayEventAction::TakePreChemicalSnapshot()
   if (fPreChemical == nullptr || fHaveSnapshot) return;
   fSnapshot = fPreChemical->Counts();
   fHaveSnapshot = true;
+}
+
+void ReplayEventAction::AddPrimary(const G4Track& track)
+{
+  fPrimaryEnergy += track.GetKineticEnergy();
+  if (track.GetDefinition()->GetPDGEncoding() != 11) fAllElectrons = false;
+}
+
+void ReplayEventAction::CapturePacket()
+{
+  if (!fPacketMode || fCaptured) return;
+  fCaptured = true;
+  // As drs::CaptureRecorder::CaptureAtChemistryStart (examples/dose-rate-study):
+  // Geant4-DNA builds every precursor at exactly 1 ps, whatever the time of its
+  // interaction, so all of them sit in the delayed list of 1 ps.
+  const G4double captureTime = picosecond;
+  const G4double half = fDetector.BoxHalfSide();
+  for (const auto& [time, lists] : G4ITTrackHolder::Instance()->GetDelayedLists())
+  {
+    if (time != captureTime)
+    {
+      std::ostringstream text;
+      text << "a delayed list holds molecules at " << time / ns << " ns, not at the 1 ps precursor age";
+      fCaptureError = text.str();
+      break;
+    }
+    for (const auto& [key, list] : lists)
+    {
+      (void)key;
+      if (list == nullptr) continue;
+      for (auto* track : *list)
+      {
+        auto* molecule = GetMolecule(track);
+        if (molecule == nullptr || track->GetGlobalTime() != captureTime)
+        {
+          fCaptureError = "a precursor track carries no G4Molecule or is not at 1 ps";
+          break;
+        }
+        const auto& position = track->GetPosition();
+        if (!(std::abs(position.x()) < half && std::abs(position.y()) < half && std::abs(position.z()) < half))
+        {
+          ++fDropped;
+          continue;
+        }
+        const auto* configuration = molecule->GetMolecularConfiguration();
+        drs::PacketMolecule state;
+        state.definitionName = configuration->GetDefinition()->GetParticleName();
+        state.charge = configuration->GetCharge();
+        state.status = static_cast<int>(track->GetTrackStatus());  // fAlive 0, fStopButAlive 1
+        if (const auto* occupancy = configuration->GetElectronOccupancy())
+          for (G4int i = 0; i < occupancy->GetSizeOfOrbit(); ++i)
+            state.electronOccupancy.push_back(occupancy->GetOccupancy(i));
+        state.positionNm = {position.x() / nm, position.y() / nm, position.z() / nm};  // box frame
+        const auto& d = track->GetMomentumDirection();
+        state.direction = {d.x(), d.y(), d.z()};
+        state.globalTimeNs = track->GetGlobalTime() / ns;
+        state.localTimeNs = track->GetLocalTime() / ns;
+        state.properTimeNs = track->GetProperTime() / ns;
+        state.decayTimeNs = configuration->GetDecayTime() / ns;
+        state.kineticEnergyEv = track->GetKineticEnergy() / eV;
+        fMolecules.push_back(std::move(state));
+      }
+    }
+  }
+  // No chemistry step: G4Scheduler::Process ends the tracks and clears the lists.
+  G4Scheduler::Instance()->Stop();
 }
 
 void ReplayEventAction::FillSpecies(ReplayHistoryRow& row) const
@@ -193,7 +272,20 @@ void ReplayEventAction::EndOfEventAction(const G4Event* event)
       G4Exception("ReplayEventAction::EndOfEventAction", "PhspReplay033", FatalException,
                   "pre-chemical species were created after the chemistry started");
     row.preChemical = fHaveSnapshot ? fSnapshot : finalCounts;
-    FillSpecies(row);
+    if (fPacketMode)
+    {
+      if (!fCaptureError.empty())
+        G4Exception("ReplayEventAction::EndOfEventAction", "PhspReplay040", FatalException, fCaptureError.c_str());
+      row.packetCaptured = fCaptured;
+      row.primaryParticle = fAllElectrons ? "e-" : "mixed";
+      row.primaryEnergyEv = fPrimaryEnergy / eV;
+      row.escapedEnergyEv = fEscaped / eV;
+      row.packetDroppedMolecules = fDropped;
+      row.packetMolecules = std::move(fMolecules);
+      fMolecules.clear();
+    }
+    else
+      FillSpecies(row);
     row.moleculesKilledOutsideWater = MoleculesKilledOutsideWater();
     auto* chemistry = G4DNAChemistryManager::Instance();
     chemistry->EndOfEventAction(event);
@@ -212,11 +304,16 @@ void ReplaySteppingAction::UserSteppingAction(const G4Step* step)
   if (!InBox(step->GetPreStepPoint(), box))
   {
     fEventAction.CountTrackOutsideBox();
+    fEventAction.AddEscaped(step->GetPreStepPoint()->GetKineticEnergy());
     track->SetTrackStatus(fStopAndKill);
     return;
   }
   fEventAction.AddDeposit(step->GetTotalEnergyDeposit());
-  if (!InBox(step->GetPostStepPoint(), box)) track->SetTrackStatus(fStopAndKill);
+  if (!InBox(step->GetPostStepPoint(), box))
+  {
+    fEventAction.AddEscaped(step->GetPostStepPoint()->GetKineticEnergy());
+    track->SetTrackStatus(fStopAndKill);
+  }
 }
 
 // ---- Tracking: no physics track starts outside the box ----------------------------------
@@ -224,9 +321,11 @@ void ReplaySteppingAction::UserSteppingAction(const G4Step* step)
 void ReplayTrackingAction::PreUserTrackingAction(const G4Track* track)
 {
   // The track is located (G4SteppingManager::SetInitialStep) before this is called.
+  if (track->GetParentID() == 0) fEventAction.AddPrimary(*track);
   const G4VPhysicalVolume* volume = track->GetVolume();
   if (volume != nullptr && volume->GetLogicalVolume() == fEventAction.Detector().BoxLogical()) return;
   fEventAction.CountTrackOutsideBox();
+  fEventAction.AddEscaped(track->GetKineticEnergy());
   const_cast<G4Track*>(track)->SetTrackStatus(fStopAndKill);
 }
 
@@ -296,6 +395,7 @@ void ReplayActionInitialization::Build() const
   SetUserAction(new PhaseSpaceSource(fSource));
   SetUserAction(new ReplayRunAction(nullptr, nullptr, nullptr));
   auto* eventAction = new ReplayEventAction(fResults, fDetector, chemistry, counterId);
+  eventAction->SetPacketMode(chemistry && !fChemistry.packetOutput.empty());
   SetUserAction(eventAction);
   SetUserAction(new ReplayTrackingAction(*eventAction));
   SetUserAction(new ReplaySteppingAction(fDetector, *eventAction));

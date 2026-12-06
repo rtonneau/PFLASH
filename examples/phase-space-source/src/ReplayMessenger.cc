@@ -138,6 +138,15 @@ ReplayMessenger::ReplayMessenger(ReplaySource& source, ReplayChemistrySettings& 
   fO2Cmd->SetParameter(new G4UIparameter("unit", 's', false));
   fO2Cmd->AvailableForStates(G4State_PreInit);
   fO2Cmd->SetToBeBroadcasted(false);
+
+  fPacketsDirectory = std::make_unique<G4UIdirectory>("/phsp/packets/");
+  fPacketsDirectory->SetGuidance("Packet export: each history becomes one dose-rate-study precursor packet.");
+  fPacketOutputCmd = MakeStringCommand("/phsp/packets/output", this,
+                                       "Write each history's 1 ps precursors (H2O states and e_aq in the box) as a "
+                                       "dose-rate-study packet library in <dir> (packet-NNNNN.txt, library.csv, "
+                                       "capture.json, phsp-packets.csv) and stop the chemistry before its first "
+                                       "step. Needs the chemistry on and --physics option2.", "dir");
+  fPacketOutputCmd->AvailableForStates(G4State_PreInit);
 }
 
 ReplayMessenger::~ReplayMessenger() = default;
@@ -158,6 +167,12 @@ void ReplayMessenger::SetNewValue(G4UIcommand* command, G4String value)
     fSource.SetRequestedBoxSide(G4UIcmdWithADoubleAndUnit::GetNewDoubleValue(value));
   else if (command == fChemMarginCmd.get())
     fChemistry.chemMargin = G4UIcmdWithADoubleAndUnit::GetNewDoubleValue(value);
+  else if (command == fPacketOutputCmd.get())
+  {
+    std::string path = Trim(value);
+    if (path.size() >= 2 && path.front() == '"' && path.back() == '"') path = path.substr(1, path.size() - 2);
+    fChemistry.packetOutput = path;
+  }
   else if (command == fChemEnableCmd.get())
     fChemistry.enabled = G4UIcmdWithABool::GetNewBoolValue(value);
   else if (command == fPhCmd.get())
