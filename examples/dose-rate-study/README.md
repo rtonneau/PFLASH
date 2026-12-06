@@ -77,8 +77,27 @@ steadyStateWindow = 50     # default 50; 0 = no steady-state stop
 steadyStateTolerance = 0.05  # default 0.05
 ```
 
-Optional keys: `firstPacket`, `maxArrivals`, `steadyStateMinMean` and
-`ageGridPointsPerDecade` (default 5).
+Optional keys: `firstPacket`, `maxArrivals`, `steadyStateMinMean`,
+`ageGridPointsPerDecade` (default 5), and the stop and post-beam keys below.
+
+Beam stops and post-beam chemistry (for "what if the beam stopped after k
+tracks" runs):
+
+```
+trackCount = 28                  # stop after exactly 28 arrivals (excludes doseGy)
+postBeamNs = 1000                # chemistry for 1 us after beam-off (needs steadyStateWindow = 0)
+ageGridArrivals = last           # age grid of the last arrival only: the post-beam grid
+commonGridPointsPerDecade = 20   # default 10
+```
+
+- `trackCount = K` schedules exactly K arrivals with the same times and packets
+  as the first K arrivals of any longer schedule with the same seeds, rate and
+  `firstPacket`. The ledger has `stopRule: trackCount`, and the target and
+  overshoot fields are null.
+- `postBeamNs = T` ends the chemistry at beam-off + T (`chemistryEnd_ns` in the
+  ledger). The common grid then runs to that end and has a row at beam-off too.
+- `ageGridArrivals = last` keeps `species_age.csv` small: at 50 points per
+  decade, `all` wrote 180 to 540 MB for a 1 Gy run.
 
 - Box mass: m = rho (2 h)^3 = 6.4e-14 kg for the 4 um box, so 1 Gy is
   3.99e5 eV, about 600 tracks of 500 keV e-.
@@ -93,8 +112,8 @@ Optional keys: `firstPacket`, `maxArrivals`, `steadyStateMinMean` and
   overshoot is less than one track. A source activates 1 ps after its arrival
   (the capture time).
 - Beam-off: 1 ps after the last activation (G4Scheduler never processes a
-  delayed list due exactly at the end time). It is also the chemistry end;
-  there is no post-beam relaxation.
+  delayed list due exactly at the end time). It is also the chemistry end,
+  unless `postBeamNs` adds a post-beam relaxation.
 - Grids: a common absolute log grid from 1 ps at 10 points per decade, the
   same for every dose rate, truncated below beam-off, with beam-off appended.
   There is also one age grid per arrival, from 1 ps after it, up to the next

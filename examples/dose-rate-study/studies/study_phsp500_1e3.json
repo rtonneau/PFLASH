@@ -1,0 +1,18 @@
+{
+  "rates": [1e3],
+  "realizations": {"1e3": 16},
+  "rateOrder": [1, 1e6, 1e4, 1e5, 1e3, 100],
+  "doseGy": 0.5,
+  "halfBoxUm": 2.0,
+  "worldHalfSideUm": 3.0,
+  "steadyStateWindow": 0,
+  "steadyStateTolerance": 0.05,
+  "steadyStateMinMean": 0,
+  "ageGridPointsPerDecade": 50,
+  "snapshotsPerDecade": 10,
+  "chemistrySeedBase": 30500,
+  "sourceSeedBase": 3050500,
+  "maxArrivals": 100000,
+  "progressIntervalS": 60,
+  "wallTimeCapS": 0
+}

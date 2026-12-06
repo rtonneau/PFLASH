@@ -54,7 +54,9 @@ const std::set<std::string> kDoseKeys{"doseRateGyPerS",       "doseGy",
                                       "maxArrivals",          "steadyStateWindow",
                                       "steadyStateTolerance", "steadyStateMinMean",
                                       "ageGridPointsPerDecade", "snapshots",
-                                      "snapshotsPerDecade"};
+                                      "snapshotsPerDecade",   "ageGridArrivals",
+                                      "commonGridPointsPerDecade", "trackCount",
+                                      "postBeamNs"};
 
 std::set<std::string> AllKeys()
 {
@@ -329,11 +331,35 @@ HistoryConfig ReadHistoryConfig(std::istream& in, const std::filesystem::path& b
     }
     if (entries.Has("ageGridPointsPerDecade"))
       d.ageGridPointsPerDecade = static_cast<int>(entries.Unsigned("ageGridPointsPerDecade", 0, 100));
+    if (entries.Has("commonGridPointsPerDecade"))
+      d.commonGridPointsPerDecade = static_cast<int>(entries.Unsigned("commonGridPointsPerDecade", 1, 100));
+    if (entries.Has("ageGridArrivals"))
+    {
+      const auto& value = entries.Get("ageGridArrivals").value;
+      Require(value == "all" || value == "last", entries.Where("ageGridArrivals") + "'" + value +
+                                                     "' is not all or last");
+      d.ageGridLastOnly = value == "last";
+    }
     if (entries.Has("snapshots")) d.snapshots = entries.Bool("snapshots");
     if (entries.Has("snapshotsPerDecade"))
     {
-      d.snapshotsPerDecade = static_cast<int>(entries.Unsigned("snapshotsPerDecade", 1, kCommonGridPointsPerDecade));
+      d.snapshotsPerDecade = static_cast<int>(
+          entries.Unsigned("snapshotsPerDecade", 1, static_cast<std::uint64_t>(d.commonGridPointsPerDecade)));
       Require(d.snapshots, entries.Where("snapshotsPerDecade") + "needs snapshots = true");
+    }
+    if (entries.Has("trackCount"))
+    {
+      Require(!entries.Has("doseGy"), entries.Where("trackCount") + "excludes doseGy (the beam stops at one or "
+                                                                     "the other)");
+      d.trackCount = static_cast<std::size_t>(entries.Unsigned("trackCount", 1, d.maxArrivals));
+    }
+    if (entries.Has("postBeamNs"))
+    {
+      d.postBeamNs = entries.Number("postBeamNs");
+      Require(d.postBeamNs >= 0, entries.Where("postBeamNs") + "must be zero or positive");
+      Require(d.postBeamNs == 0 || d.steadyStateWindow == 0,
+              entries.Where("postBeamNs") + "needs steadyStateWindow = 0 (a steady-state stop ends the history "
+                                            "before beam-off)");
     }
   }
   return config;

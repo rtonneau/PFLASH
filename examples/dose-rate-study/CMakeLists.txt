@@ -218,7 +218,19 @@ add_test(NAME HistoryDoseSteadyState
     "-DCONFIG=${drsDoseConfig}|doseGy = 0.02|steadyStateWindow = 2|steadyStateTolerance = 1000|steadyStateMinMean = 5"
     -DEXPECT_STEADY_STATE=ON
     -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistoryDose.cmake)
-set_tests_properties(HistoryDoseCutoff HistoryDoseSteadyState PROPERTIES FIXTURES_REQUIRED DrsCaptureLibrary)
+# HistoryTrackCountPostBeam: the beam stops after exactly 5 tracks, then 100 ns
+# of post-beam chemistry; only the last arrival's age grid (the post-beam grid),
+# 20 points per decade on the common grid.
+add_test(NAME HistoryTrackCountPostBeam
+  COMMAND ${CMAKE_COMMAND}
+    -DHISTORY=$<TARGET_FILE:history>
+    -DWORK_DIR=${drsTestOutput}/history-track-count-post-beam
+    -DLIBRARY=${drsCaptureLibrary}
+    "-DCONFIG=${drsDoseConfig}|trackCount = 5|postBeamNs = 100|steadyStateWindow = 0|ageGridArrivals = last|ageGridPointsPerDecade = 20|commonGridPointsPerDecade = 20"
+    -DEXPECT_TRACKS=5 -DEXPECT_POST_BEAM=ON
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistoryDose.cmake)
+set_tests_properties(HistoryDoseCutoff HistoryDoseSteadyState HistoryTrackCountPostBeam PROPERTIES
+  FIXTURES_REQUIRED DrsCaptureLibrary)
 
 # ---- History snapshots (1e4 Gy/s, 0.005 Gy) -----------------------------------
 # The HistoryDoseCutoff history with `snapshots = true`: snapshots.h5 is
@@ -245,6 +257,7 @@ set_tests_properties(HistorySnapshots PROPERTIES FIXTURES_REQUIRED DrsCaptureLib
 # another Geant4 on the user's PATH is never loaded by mistake.
 if(WIN32)
   get_filename_component(drsGeant4BinDir "${Geant4_DIR}/../../../bin" ABSOLUTE)
-  set_tests_properties(CaptureSmoke HistorySmoke HistoryDoseCutoff HistoryDoseSteadyState HistorySnapshots PROPERTIES
+  set_tests_properties(CaptureSmoke HistorySmoke HistoryDoseCutoff HistoryDoseSteadyState HistoryTrackCountPostBeam
+                       HistorySnapshots PROPERTIES
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${drsGeant4BinDir}")
 endif()

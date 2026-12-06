@@ -71,6 +71,59 @@ class MakeConfigsTest(unittest.TestCase):
         self.assertTrue(all(r["firstPacket"] in feasible for r in runs))
         self.assertEqual(runs, make_configs.build_runs(s, deposits))   # reproducible
 
+    def test_paired_blocks_share_packets_and_seeds_across_rates(self):
+        deposits = [1.0, 2.0, 3.0, 1.0, 1.0, 4.0, 2.0, 2.0]
+        self.assertEqual(make_configs.paired_block_starts(deposits, 3.0, 3), [0, 2, 3])
+        with self.assertRaises(ValueError):
+            make_configs.paired_block_starts(deposits, 3.0, 6)
+        study = {"rates": [1.0, 1e6], "realizations": {"1": 2, "1e+06": 3}, "doseGy": 1.0,
+                 "halfBoxUm": 2.0, "chemistrySeedBase": 10, "sourceSeedBase": 20,
+                 "rateOrder": [1e6, 1.0]}
+        target = make_configs.target_energy_ev(1.0, 2.0)
+        runs = make_configs.build_paired_runs(study, [target / 2] * 10)
+        by = {(r["rate_Gy_s"], r["realization"]): r for r in runs}
+        self.assertEqual(len(runs), 5)
+        for r in range(2):
+            a, b = by[(1.0, r)], by[(1e6, r)]
+            self.assertEqual((a["firstPacket"], a["sourceSeed"], a["chemistrySeed"]),
+                             (b["firstPacket"], b["sourceSeed"], b["chemistrySeed"]))
+        self.assertEqual([by[(1e6, r)]["firstPacket"] for r in range(3)], [0, 2, 4])
+        # lower realization first, then the slower (earlier in rateOrder) rate
+        self.assertGreater(by[(1e6, 0)]["priority"], by[(1.0, 0)]["priority"])
+        self.assertGreater(by[(1.0, 0)]["priority"], by[(1e6, 1)]["priority"])
+
+    def test_stop_runs_pair_every_rate_and_stop(self):
+        s = self.study(stopTracks=[2, 4, 6], steadyStateWindow=0, postBeamNs=1000.0, ageGridArrivals="last",
+                       commonGridPointsPerDecade=20)
+        runs = make_configs.build_stop_runs(s, [600.0] * 18)
+        self.assertEqual(len(runs), (2 + 3) * 3)
+        self.assertEqual(len({r["id"] for r in runs}), len(runs))
+        by = {(r["rate_Gy_s"], r["trackCount"], r["realization"]): r for r in runs}
+        # Realization r: block r (packets 6r ..), seeds base + r, whatever the rate and stop.
+        for r in range(2):
+            keys = {(x["firstPacket"], x["chemistrySeed"], x["sourceSeed"])
+                    for (rate, k, rr), x in by.items() if rr == r}
+            self.assertEqual(keys, {(6 * r, s["chemistrySeedBase"] + r, s["sourceSeedBase"] + r)})
+        self.assertEqual(by[(1e4, 4, 2)]["id"], "r10000_k004_002")
+        # Lower realization first; within one, the larger stop first.
+        self.assertGreater(by[(1e4, 2, 0)]["priority"], by[(1e4, 6, 1)]["priority"])
+        self.assertGreater(by[(1e4, 6, 0)]["priority"], by[(1e4, 2, 0)]["priority"])
+        self.assertTrue(all(-1000 <= r["priority"] <= 1000 for r in runs))
+        text = make_configs.config_text(s, by[(0.1, 4, 1)], "lib")
+        for line in ("trackCount = 4", "firstPacket = 6", "postBeamNs = 1000.0", "ageGridArrivals = last",
+                     "commonGridPointsPerDecade = 20", "steadyStateWindow = 0"):
+            self.assertIn(line + "\n", text)
+        self.assertNotIn("doseGy", text)
+        with self.assertRaises(ValueError):     # 3 realizations x 6 tracks > 17 packets
+            make_configs.build_stop_runs(s, [600.0] * 17)
+
+    def test_stop_settings_are_validated(self):
+        for bad in ({"stopTracks": [4, 2]}, {"stopTracks": [0, 2]}, {"stopTracks": []},
+                    {"postBeamNs": 10.0},                          # steady-state stop still on
+                    {"steadyStateWindow": 0, "postBeamNs": -1.0}, {"ageGridArrivals": "first"}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                self.study(**bad)
+
     def test_too_small_library_is_an_error(self):
         with self.assertRaises(ValueError):
             make_configs.build_runs(self.study(), [600.0] * 10)

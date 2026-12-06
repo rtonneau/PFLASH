@@ -10,6 +10,12 @@ k counting all runs of all rates in order). The library may be shared by all run
 at its own packet offset (`firstPacket`), drawn uniformly (PCG64 seeded by sourceSeedBase) among
 the offsets from which the library still holds the target dose plus one maximum track, so that
 `history` never runs out of packets. `--realizations 0.1=4 1e4=20` overrides study.json.
+
+Beam stops (`stopTracks` in study.json, with `--paired-blocks`): one config per rate, stop and
+realization. The run of stop k delivers exactly k tracks (`trackCount = k`, no doseGy), realization r
+of every rate and stop uses block r of the library (packets r*K .. r*K + K - 1, K the largest stop)
+and the seeds base + r, so the run of stop k replays the first k arrivals of the run of the largest
+stop. `postBeamNs`, `ageGridArrivals` and `commonGridPointsPerDecade` are written when set.
 """
 import argparse
 import csv
@@ -33,6 +39,10 @@ DEFAULTS = {
     "maxArrivals": 100000,
     "progressIntervalS": 30,
     "wallTimeCapS": 2700,
+    "stopTracks": None,
+    "postBeamNs": None,
+    "ageGridArrivals": None,
+    "commonGridPointsPerDecade": None,
 }
 MAX_SEED = 2147483647
 EV_TO_J = 1.602176634e-19
@@ -74,6 +84,20 @@ def load_study(path, overrides=None):
     study["realizations"] = counts
     if study["doseGy"] <= 0 or study["halfBoxUm"] <= 0:
         raise ValueError("doseGy and halfBoxUm must be positive")
+    if study["stopTracks"] is not None:
+        stops = [int(k) for k in study["stopTracks"]]
+        if not stops or any(k < 1 for k in stops) or stops != sorted(set(stops)):
+            raise ValueError("stopTracks must be increasing positive track counts")
+        if stops[-1] > int(study["maxArrivals"]):
+            raise ValueError("the largest stop exceeds maxArrivals")
+        study["stopTracks"] = stops
+    if study["postBeamNs"] is not None:
+        if float(study["postBeamNs"]) < 0:
+            raise ValueError("postBeamNs must not be negative")
+        if float(study["postBeamNs"]) > 0 and int(study["steadyStateWindow"]) != 0:
+            raise ValueError("postBeamNs > 0 needs steadyStateWindow = 0")
+    if study["ageGridArrivals"] not in (None, "all", "last"):
+        raise ValueError("ageGridArrivals must be all or last")
     return study
 
 
@@ -113,6 +137,79 @@ def build_runs(study, deposits, snapshots=False):
     return runs
 
 
+def paired_block_starts(deposits, target_ev, count):
+    """Consecutive disjoint blocks: block r starts where block r-1 reached target_ev.
+
+    Returns the first packet of each of `count` blocks; raises ValueError when the
+    library cannot hold them all (each block must reach the target)."""
+    deposits = np.asarray(deposits, dtype=float)
+    starts = []
+    start = 0
+    for r in range(count):
+        cum = np.cumsum(deposits[start:])
+        hit = np.nonzero(cum >= target_ev)[0]
+        if len(hit) == 0:
+            raise ValueError("the library holds only %d paired blocks of %.4g eV, %d requested"
+                             % (r, target_ev, count))
+        starts.append(start)
+        start += int(hit[0]) + 1
+    return starts
+
+
+def build_paired_runs(study, deposits, snapshots=False):
+    """Paired blocks (pure): realization r of EVERY rate starts at block r (consecutive,
+    disjoint blocks, each holding the target dose) with the same chemistry and source seeds
+    (chemistrySeedBase + r, sourceSeedBase + r), so all rates consume the same tracks in the
+    same order and their arrival times differ only by the 1/rate scale. Priority: lower
+    realizations first, then slower rates first (study["rateOrder"], default the given order)."""
+    target = target_energy_ev(study["doseGy"], study["halfBoxUm"])
+    n_max = max(study["realizations"].values())
+    starts = paired_block_starts(deposits, target, n_max)
+    order = [float(r) for r in study.get("rateOrder", study["rates"])]
+    runs = []
+    for rate in study["rates"]:
+        key = rate_key(rate)
+        rank = order.index(rate) if rate in order else len(order)
+        for r in range(study["realizations"][key]):
+            chem = int(study["chemistrySeedBase"]) + r
+            src = int(study["sourceSeedBase"]) + r
+            if not (1 <= chem <= MAX_SEED and 1 <= src <= MAX_SEED):
+                raise ValueError("seed out of range for realization %d" % r)
+            runs.append({"id": "r%s_%03d" % (key, r), "rate_Gy_s": rate, "realization": r,
+                         "chemistrySeed": chem, "sourceSeed": src, "firstPacket": starts[r],
+                         "snapshots": bool(snapshots),
+                         "priority": int(max(-1000, 1000 - 10 * r - rank))})
+    return runs
+
+
+def build_stop_runs(study, deposits, snapshots=False):
+    """Beam stops (pure): one run per rate, stop and realization. Realization r of every rate and
+    stop starts at packet r*K (K the largest stop) with the seeds base + r. Priority (orket,
+    -1000..1000): lower realizations first; within one, the larger stops first (the longest runs
+    start early); rates tie."""
+    stops = study["stopTracks"]
+    block = stops[-1]
+    n_max = max(study["realizations"].values())
+    if n_max * block > len(deposits):
+        raise ValueError("the library holds %d packets, %d realizations of %d tracks need %d"
+                         % (len(deposits), n_max, block, n_max * block))
+    runs = []
+    for rate in study["rates"]:
+        key = rate_key(rate)
+        for r in range(study["realizations"][key]):
+            chem = int(study["chemistrySeedBase"]) + r
+            src = int(study["sourceSeedBase"]) + r
+            if not (1 <= chem <= MAX_SEED and 1 <= src <= MAX_SEED):
+                raise ValueError("seed out of range for realization %d" % r)
+            for s, k in enumerate(stops):
+                priority = 1000 - 100 * r - min(99, 4 * (len(stops) - 1 - s))
+                runs.append({"id": "r%s_k%03d_%03d" % (key.replace("e+0", "e").replace("e+", "e"), k, r), "rate_Gy_s": rate, "realization": r,
+                             "trackCount": k, "chemistrySeed": chem, "sourceSeed": src,
+                             "firstPacket": r * block, "snapshots": bool(snapshots),
+                             "priority": int(max(-1000, priority))})
+    return runs
+
+
 def config_text(study, run, library_path):
     lines = [
         "# generated by make_configs.py",
@@ -123,7 +220,7 @@ def config_text(study, run, library_path):
         "chemistrySeed = %d" % run["chemistrySeed"],
         "sourceSeed = %d" % run["sourceSeed"],
         "doseRateGyPerS = %r" % float(run["rate_Gy_s"]),
-        "doseGy = %r" % float(study["doseGy"]),
+        ("trackCount = %d" % run["trackCount"]) if run.get("trackCount") else "doseGy = %r" % float(study["doseGy"]),
         "firstPacket = %d" % run["firstPacket"],
         "maxArrivals = %d" % int(study["maxArrivals"]),
         "steadyStateWindow = %d" % int(study["steadyStateWindow"]),
@@ -131,10 +228,18 @@ def config_text(study, run, library_path):
         "steadyStateMinMean = %r" % float(study["steadyStateMinMean"]),
         "ageGridPointsPerDecade = %d" % int(study["ageGridPointsPerDecade"]),
     ]
+    if study.get("postBeamNs") is not None:
+        lines.append("postBeamNs = %r" % float(study["postBeamNs"]))
+    if study.get("ageGridArrivals") is not None:
+        lines.append("ageGridArrivals = %s" % study["ageGridArrivals"])
+    if study.get("commonGridPointsPerDecade") is not None:
+        lines.append("commonGridPointsPerDecade = %d" % int(study["commonGridPointsPerDecade"]))
     if float(study["progressIntervalS"]) > 0:
         lines.append("progressIntervalS = %r" % float(study["progressIntervalS"]))
     if run["snapshots"]:
         lines.append("snapshots = true")
+        if study.get("snapshotsPerDecade") is not None:
+            lines.append("snapshotsPerDecade = %d" % int(study["snapshotsPerDecade"]))
     return "\n".join(lines) + "\n"
 
 
@@ -171,6 +276,11 @@ def main(argv=None):
     parser.add_argument("--output-root")
     parser.add_argument("--realizations", nargs="*")
     parser.add_argument("--snapshots", action="store_true", help="snapshots = true in every config")
+    parser.add_argument("--paired-blocks", action="store_true",
+                        help="realization r of every rate uses block r of the library and seeds base + r "
+                             "(build_paired_runs); each run gets an orket priority")
+    parser.add_argument("--absolute-library", action="store_true",
+                        help="write libraryDir as an absolute path (configs copied by g4-study)")
     args = parser.parse_args(argv)
     if os.path.isdir(args.out) and os.listdir(args.out):
         print("make_configs: output directory is not empty: " + args.out, file=sys.stderr)
@@ -178,7 +288,12 @@ def main(argv=None):
     try:
         study = load_study(args.study, parse_overrides(args.realizations))
         deposits = read_deposits(args.library)
-        runs = build_runs(study, deposits, args.snapshots)
+        if study["stopTracks"] is not None and not args.paired_blocks:
+            raise ValueError("stopTracks needs --paired-blocks")
+        builder = build_paired_runs if args.paired_blocks else build_runs
+        if study["stopTracks"] is not None:
+            builder = build_stop_runs
+        runs = builder(study, deposits, args.snapshots)
     except (ValueError, OSError) as error:
         print("make_configs: " + str(error), file=sys.stderr)
         return 2
@@ -189,7 +304,9 @@ def main(argv=None):
         os.makedirs(run_dir, exist_ok=True)
         cfg = os.path.join(run_dir, "history.cfg")
         with open(cfg, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(config_text(study, run, relpath_or_abs(args.library, run_dir)))
+            library = (os.path.abspath(args.library).replace("\\", "/") if args.absolute_library
+                       else relpath_or_abs(args.library, run_dir))
+            handle.write(config_text(study, run, library))
         entries.append(dict(run, config=relpath_or_abs(cfg, args.out),
                             output=relpath_or_abs(os.path.join(output_root, run["id"]), args.out)))
     plan = {

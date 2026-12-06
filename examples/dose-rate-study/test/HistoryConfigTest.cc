@@ -162,6 +162,37 @@ void TestDoseCutoff()
   CHECK_THROWS(Read(kDose + "steadyStateWindow = 1.5\n"), "steadyStateWindow");
 }
 
+void TestDoseStopsAndPostBeam()
+{
+  // Defaults: stop at doseGy, no post-beam chemistry, every age grid, 10 per decade.
+  const auto config = Read(kDose);
+  CHECK(config.dose.trackCount == 0 && config.dose.postBeamNs == 0);
+  CHECK(!config.dose.ageGridLastOnly && config.dose.commonGridPointsPerDecade == 10);
+
+  const auto stops = Read(kDose + "trackCount = 28\npostBeamNs = 1000\nsteadyStateWindow = 0\n"
+                                  "ageGridArrivals = last\ncommonGridPointsPerDecade = 20\n");
+  CHECK(stops.dose.trackCount == 28 && stops.dose.postBeamNs == 1000);
+  CHECK(stops.dose.ageGridLastOnly && stops.dose.commonGridPointsPerDecade == 20);
+  CHECK(!Read(kDose + "ageGridArrivals = all\n").dose.ageGridLastOnly);
+  // postBeamNs = 0 is today's behaviour and keeps the steady-state stop allowed.
+  CHECK(Read(kDose + "postBeamNs = 0\n").dose.steadyStateWindow == 50);
+  // More snapshots per decade are allowed when the common grid is denser.
+  CHECK(Read(kDose + "commonGridPointsPerDecade = 20\nsnapshots = true\nsnapshotsPerDecade = 20\n")
+            .dose.snapshotsPerDecade == 20);
+
+  CHECK_THROWS(Read(kDose + "trackCount = 5\ndoseGy = 1\n"), "excludes doseGy");
+  CHECK_THROWS(Read(kDose + "trackCount = 0\n"), "is outside");
+  CHECK_THROWS(Read(kDose + "maxArrivals = 10\ntrackCount = 11\n"), "is outside");
+  CHECK_THROWS(Read(kDose + "postBeamNs = 1000\n"), "needs steadyStateWindow = 0");
+  CHECK_THROWS(Read(kDose + "steadyStateWindow = 0\npostBeamNs = -1\n"), "zero or positive");
+  CHECK_THROWS(Read(kDose + "ageGridArrivals = first\n"), "not all or last");
+  CHECK_THROWS(Read(kDose + "commonGridPointsPerDecade = 0\n"), "is outside");
+  CHECK_THROWS(Read(kDose + "commonGridPointsPerDecade = 101\n"), "is outside");
+  CHECK_THROWS(Read(kDose + "snapshots = true\nsnapshotsPerDecade = 11\n"), "outside");
+  CHECK_THROWS(Read(kPoisson + "trackCount = 5\n"), "not used by mode poisson");
+  CHECK_THROWS(Read(kPoisson + "postBeamNs = 5\n"), "not used by mode poisson");
+}
+
 void TestRejections()
 {
   // Syntax.
@@ -265,6 +296,7 @@ int main()
   TestDeterministic();
   TestPoisson();
   TestDoseCutoff();
+  TestDoseStopsAndPostBeam();
   TestRejections();
   TestRecordGrid();
   std::puts("HistoryConfigTest passed");

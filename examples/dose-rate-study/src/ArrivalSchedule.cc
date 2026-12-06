@@ -185,9 +185,13 @@ DoseCutoffSchedule SampleDoseCutoffArrivals(const DoseCutoffParameters& paramete
                                             const std::vector<double>& packetDepositsEv, std::size_t maxArrivals)
 {
   Require(std::isfinite(parameters.rateHz) && parameters.rateHz > 0, "rate must be positive and finite");
-  Require(std::isfinite(parameters.targetEnergyEv) && parameters.targetEnergyEv > 0,
+  const bool byCount = parameters.trackCount > 0;
+  Require(byCount || (std::isfinite(parameters.targetEnergyEv) && parameters.targetEnergyEv > 0),
           "the target energy must be positive and finite");
   Require(maxArrivals >= 1, "the maximum number of arrivals must be at least 1");
+  Require(!byCount || parameters.trackCount <= maxArrivals,
+          "censored: the track count " + std::to_string(parameters.trackCount) + " exceeds maxArrivals " +
+              std::to_string(maxArrivals));
   for (const double deposit : packetDepositsEv)
     Require(std::isfinite(deposit) && deposit >= 0, "a packet deposit is negative or not finite");
 
@@ -195,7 +199,10 @@ DoseCutoffSchedule SampleDoseCutoffArrivals(const DoseCutoffParameters& paramete
   DoseCutoffSchedule schedule;
   double timeS = 0;
   double energy = 0;
-  while (!(energy >= parameters.targetEnergyEv))
+  const auto more = [&]() {
+    return byCount ? schedule.arrivals.size() < parameters.trackCount : !(energy >= parameters.targetEnergyEv);
+  };
+  while (more())
   {
     const std::size_t k = schedule.arrivals.size();
     if (k > 0) timeS += -std::log1p(-Uniform01(engine)) / parameters.rateHz;  // the first arrival is at 0
@@ -205,7 +212,8 @@ DoseCutoffSchedule SampleDoseCutoffArrivals(const DoseCutoffParameters& paramete
     Require(packet < packetDepositsEv.size(),
             "library exhausted: arrival " + std::to_string(k + 1) + " needs packet " + std::to_string(packet) +
                 " but only " + std::to_string(packetDepositsEv.size()) +
-                " exist (packets are never reused); the target dose was not reached");
+                " exist (packets are never reused); the " + (byCount ? "track count" : "target dose") +
+                " was not reached");
     Arrival a;
     a.sourceIndex = k;
     a.packetIndex = packet;
@@ -218,7 +226,7 @@ DoseCutoffSchedule SampleDoseCutoffArrivals(const DoseCutoffParameters& paramete
 }
 
 DoseEnergyChecks CheckDoseEnergy(const DoseCutoffSchedule& schedule, double targetEnergyEv,
-                                 double energyAtBeamOffEv, double injectedDepositEv)
+                                 double energyAtBeamOffEv, double injectedDepositEv, std::size_t trackCount)
 {
   DoseEnergyChecks checks;
   if (schedule.cumulativeEnergyEv.empty()) return checks;
@@ -226,8 +234,8 @@ DoseEnergyChecks CheckDoseEnergy(const DoseCutoffSchedule& schedule, double targ
   const double finalEnergy = energies.back();
   const double previous = energies.size() > 1 ? energies[energies.size() - 2] : 0;
   const auto same = [finalEnergy](double x) { return std::abs(x - finalEnergy) <= 1e-12 * std::abs(finalEnergy); };
-  checks.targetReached = finalEnergy >= targetEnergyEv;
-  checks.overshootBelowOneTrack = previous < targetEnergyEv;
+  checks.targetReached = trackCount > 0 ? energies.size() == trackCount : finalEnergy >= targetEnergyEv;
+  checks.overshootBelowOneTrack = trackCount > 0 || previous < targetEnergyEv;
   checks.beamOffHoldsEverySource = same(energyAtBeamOffEv);
   checks.injectedMatchesSchedule = same(injectedDepositEv);
   return checks;
