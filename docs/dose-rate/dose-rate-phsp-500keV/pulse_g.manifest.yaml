@@ -1,0 +1,8 @@
+- id: pulse_g
+  type: single
+  study: 2026-11-30__dose-rate-phsp-500keV
+  conditions: 500 keV e- phase space (4 um box at 1 mm), 0.5 Gy, 4 um reflecting water box, IRT_syn, PureWater pH 7, no O2, Geant4 11.4.3 pristine
+  data: ${STUDIES_ROOT}/PFLASH/2026-11-30__dose-rate-phsp-500keV/analysis/pulse/output
+  generated_by: examples/dose-rate-study/studies/phsp_study_plots.py
+  file: pulse_g.png
+  status: draft

@@ -1,0 +1,8 @@
+- id: reaction_origin
+  type: single
+  study: 2026-12-04__dose-rate-stops-1us
+  conditions: 500 keV e- phase space (4 um box, front face at 10 um), beam stops every 28 tracks (about 0.05 to 1 Gy) then 1 us post-beam, 4 um reflecting water box, IRT_syn, PureWater pH 7, no O2, Geant4 11.4.3 pristine, 5 realizations
+  data: ${STUDIES_ROOT}/PFLASH/2026-12-04__dose-rate-stops-1us/analysis/stops-postbeam/output
+  generated_by: examples/dose-rate-study/studies/stops_postbeam_plots.py
+  file: reaction_origin.png
+  status: draft

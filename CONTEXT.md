@@ -222,10 +222,33 @@ chemistry workers would change the model.
 **Dose cutoff** (dose-rate study):
 The target total dose of one irradiation history (1 Gy in the dose-rate study).
 Tracks arrive (the first at t = 0, the rest Poisson at the rate set by the mean
-dose rate) until the deposited dose reaches it; that arrival is **Beam-off**, the
-end of the history's chemistry. The delivered dose overshoots by at most one track.
+dose rate) until the deposited dose reaches it; that arrival is **Beam-off**. The
+chemistry ends at Beam-off, or after the **Post-beam window** when one is set. The
+delivered dose overshoots by at most one track.
 _Avoid_: "dose cap" (suggests discarding tracks), "exposure duration" (that fixes
 the time window instead).
+
+**Beam stop** (dose-rate study):
+Ending the beam after exactly k tracks instead of at a target dose; the dose at the
+stop is whatever those k tracks deposited.
+_Avoid_: "dose cutoff" (that stops at a dose, not at a track count).
+
+**Post-beam window** (dose-rate study):
+The chemistry after **Beam-off** with no new tracks (1 us in the beam-stop study);
+it shows how the system relaxes once irradiation ends.
+_Avoid_: "pause" (no beam resumes after it).
+
+**Stop series** (dose-rate study):
+The runs of one dose rate and one realization that stop after increasing track
+counts. They share the same tracks in the same order, so each is a snapshot of one
+history at a different stop, each followed by its own **Post-beam window**; the
+windows are not chained.
+
+**Active energy** (dose-rate study):
+The energy deposited by the tracks activated in the last 1 us before **Beam-off**:
+the tracks whose spurs are still evolving in the **Post-beam window**. At low dose
+rates it is the last track alone. Post-beam changes are normalised by it rather than
+by the total dose, which would dilute one fresh track among all earlier ones.
 
 **Steady-state stop** (dose-rate study):
 Ending a history before **Beam-off** once every species' mean count over the last
