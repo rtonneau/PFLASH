@@ -223,7 +223,8 @@ struct DosePlan
   drs::DoseCutoffSchedule schedule;
   std::vector<double> activationNs;  // per arrival: arrival time + packet capture age
   std::vector<double> depositsEv;    // per arrival: the packet's box deposit
-  double beamOffNs = 0;              // last activation + kBeamOffMarginNs: the chemistry end
+  double beamOffNs = 0;              // last activation + kBeamOffMarginNs
+  double endNs = 0;                  // the chemistry end: beam-off + postBeamNs
   std::vector<double> commonGridNs;
   std::vector<drs::AgePoint> agePoints;
 };
@@ -264,6 +265,7 @@ DosePlan PlanDoseCutoff(const drs::HistoryConfig& config, const drs::PacketLibra
     parameters.targetEnergyEv = plan.rates.targetEnergyEv;
     parameters.sourceSeed = config.dose.sourceSeed;
     parameters.firstPacket = config.dose.firstPacket;
+    parameters.trackCount = config.dose.trackCount;
     plan.schedule = drs::SampleDoseCutoffArrivals(parameters, deposits, config.dose.maxArrivals);
   }
   catch (const std::runtime_error& error)
@@ -287,13 +289,31 @@ void FinishDosePlan(DosePlan& plan, const drs::HistoryConfig& config, const drs:
     lastActivation = std::max(lastActivation, activation);
   }
   plan.beamOffNs = lastActivation + drs::kBeamOffMarginNs;
+  plan.endNs = plan.beamOffNs + config.dose.postBeamNs;
   try
   {
-    plan.commonGridNs = drs::BuildCommonLogGrid(drs::kCommonGridStartNs, drs::kCommonGridPointsPerDecade,
-                                                plan.beamOffNs);
+    plan.commonGridNs = drs::BuildCommonLogGrid(drs::kCommonGridStartNs, config.dose.commonGridPointsPerDecade,
+                                                plan.endNs);
+    // Beam-off is a record time too when the chemistry goes on after it.
+    if (plan.endNs > plan.beamOffNs)
+    {
+      auto& grid = plan.commonGridNs;
+      grid.insert(std::lower_bound(grid.begin(), grid.end(), plan.beamOffNs), plan.beamOffNs);
+      grid.erase(std::unique(grid.begin(), grid.end()), grid.end());
+    }
     if (config.dose.ageGridPointsPerDecade > 0)
-      plan.agePoints = drs::BuildAgeGrids(arrivalNs, drs::kCommonGridStartNs, config.dose.ageGridPointsPerDecade,
-                                          plan.beamOffNs);
+    {
+      if (config.dose.ageGridLastOnly)
+      {
+        // The post-beam grid: ages since the last arrival, up to the end.
+        plan.agePoints = drs::BuildAgeGrids({arrivalNs.back()}, drs::kCommonGridStartNs,
+                                            config.dose.ageGridPointsPerDecade, plan.endNs);
+        for (auto& point : plan.agePoints) point.arrival = arrivalNs.size() - 1;
+      }
+      else
+        plan.agePoints = drs::BuildAgeGrids(arrivalNs, drs::kCommonGridStartNs, config.dose.ageGridPointsPerDecade,
+                                            plan.endNs);
+    }
   }
   catch (const std::exception& error)
   {
@@ -326,7 +346,8 @@ struct DoseOutcome
   drs::DoseEnergyChecks checks;
 };
 
-DoseOutcome MakeDoseOutcome(const DosePlan& plan, const drs::ActivationObserver& observer,
+DoseOutcome MakeDoseOutcome(const drs::HistoryConfig& config, const DosePlan& plan,
+                            const drs::ActivationObserver& observer,
                             const std::vector<drs::ActivationRecord>& records)
 {
   DoseOutcome outcome;
@@ -353,7 +374,7 @@ DoseOutcome MakeDoseOutcome(const DosePlan& plan, const drs::ActivationObserver&
   outcome.energyAtBeamOffEv = energy.At(plan.beamOffNs);
   for (const auto& record : records) outcome.injectedDepositEv += record.energyDepositEv;
   outcome.checks = drs::CheckDoseEnergy(plan.schedule, plan.rates.targetEnergyEv, outcome.energyAtBeamOffEv,
-                                        outcome.injectedDepositEv);
+                                        outcome.injectedDepositEv, config.dose.trackCount);
 
   const drs::DoseNormalization normalization{outcome.finalEnergyEv, plan.rates.boxMassKg};
   std::vector<double> gridEnergy;
@@ -418,11 +439,15 @@ void AddDoseLedger(drs::JsonValue& root, drs::JsonValue& checks, const drs::Hist
   const auto& arrivals = plan.schedule.arrivals;
   const double finalGy = outcome.finalEnergyEv * drs::kJoulePerEv / r.boxMassKg;
   auto dose = JsonValue::Object();
-  dose.Set("target_Gy", JsonValue::Real(r.targetDoseGy));
-  dose.Set("targetEnergy_eV", JsonValue::Real(r.targetEnergyEv));
+  const bool byCount = config.dose.trackCount > 0;
+  dose.Set("stopRule", JsonValue::String(byCount ? "trackCount" : "dose"));
+  dose.Set("trackCount", byCount ? Count(config.dose.trackCount) : JsonValue());
+  // A track-count stop has no target dose: null, not the unused doseGy default.
+  dose.Set("target_Gy", byCount ? JsonValue() : JsonValue::Real(r.targetDoseGy));
+  dose.Set("targetEnergy_eV", byCount ? JsonValue() : JsonValue::Real(r.targetEnergyEv));
   dose.Set("finalEnergy_eV", JsonValue::Real(outcome.finalEnergyEv));
   dose.Set("final_Gy", JsonValue::Real(finalGy));
-  dose.Set("overshoot_eV", JsonValue::Real(outcome.finalEnergyEv - r.targetEnergyEv));
+  dose.Set("overshoot_eV", byCount ? JsonValue() : JsonValue::Real(outcome.finalEnergyEv - r.targetEnergyEv));
   dose.Set("cutoffTrackDeposit_eV", JsonValue::Real(plan.depositsEv.back()));
   dose.Set("arrivalCount", Count(arrivals.size()));
   dose.Set("firstPacket", Count(config.dose.firstPacket));
@@ -433,18 +458,23 @@ void AddDoseLedger(drs::JsonValue& root, drs::JsonValue& checks, const drs::Hist
   dose.Set("cutoffActivation_ns", JsonValue::Real(plan.activationNs.back()));
   dose.Set("beamOffMargin_ns", JsonValue::Real(drs::kBeamOffMarginNs));
   dose.Set("beamOff_ns", JsonValue::Real(plan.beamOffNs));
-  dose.Set("chemistryEnd", JsonValue::String("beam-off (no post-beam relaxation), or the steady-state stop"));
+  dose.Set("postBeam_ns", JsonValue::Real(config.dose.postBeamNs));
+  dose.Set("chemistryEnd_ns", JsonValue::Real(plan.endNs));
+  dose.Set("chemistryEnd", JsonValue::String(config.dose.postBeamNs > 0
+                                                 ? "beam-off + postBeam_ns (post-beam relaxation, no new source)"
+                                                 : "beam-off (no post-beam relaxation), or the steady-state stop"));
   dose.Set("effectiveDoseRate_Gy_per_s", JsonValue::Real(finalGy / (plan.beamOffNs * 1e-9)));
   root.Set("dose", dose);
 
   auto grids = JsonValue::Object();
   grids.Set("commonStart_ns", JsonValue::Real(drs::kCommonGridStartNs));
-  grids.Set("commonPointsPerDecade", JsonValue::Integer(drs::kCommonGridPointsPerDecade));
+  grids.Set("commonPointsPerDecade", JsonValue::Integer(config.dose.commonGridPointsPerDecade));
   grids.Set("commonPointCount", Count(plan.commonGridNs.size()));
-  grids.Set("commonRule", JsonValue::String("t_k = 1 ps * 10^(k/10), the same for every dose rate, below "
-                                            "beam-off, then beam-off"));
+  grids.Set("commonRule", JsonValue::String("t_k = 1 ps * 10^(k/commonPointsPerDecade), the same for every dose "
+                                            "rate, below the chemistry end, plus beam-off and the end"));
   grids.Set("ageStart_ns", JsonValue::Real(drs::kCommonGridStartNs));
   grids.Set("agePointsPerDecade", JsonValue::Integer(config.dose.ageGridPointsPerDecade));
+  grids.Set("ageArrivals", JsonValue::String(config.dose.ageGridLastOnly ? "last" : "all"));
   grids.Set("agePointCount", Count(plan.agePoints.size()));
   grids.Set("measuredAgePointCount", Count(outcome.measuredAgePoints));
   grids.Set("counterPrecision_ns", JsonValue::Real(drs::kCounterPrecisionNs));
@@ -497,8 +527,10 @@ void AddDoseLedger(drs::JsonValue& root, drs::JsonValue& checks, const drs::Hist
 
   const auto& c = outcome.checks;
   auto energy = JsonValue::Object();
-  energy.Set("rule", JsonValue::String("E_final >= target > E_final - (cutoff deposit); E(beam-off) and the "
-                                       "injected deposits both equal E_final"));
+  energy.Set("rule", JsonValue::String(byCount ? "exactly trackCount arrivals (targetReached; overshoot does not "
+                                                 "apply); E(beam-off) and the injected deposits both equal E_final"
+                                               : "E_final >= target > E_final - (cutoff deposit); E(beam-off) and "
+                                                 "the injected deposits both equal E_final"));
   energy.Set("allPassed", JsonValue::Bool(c.AllPassed()));
   energy.Set("targetReached", JsonValue::Bool(c.targetReached));
   energy.Set("overshootBelowOneTrack", JsonValue::Bool(c.overshootBelowOneTrack));
@@ -785,9 +817,9 @@ int Run(int argc, char** argv)
   std::vector<double> grid;
   if (dose)
   {
-    // Beam-off is the chemistry end: the endpoint every later step uses.
+    // Beam-off + postBeamNs is the chemistry end: the endpoint every later step uses.
     FinishDosePlan(plan, config, library);
-    config.endpointNs = plan.beamOffNs;
+    config.endpointNs = plan.endNs;
     grid = DoseRecordTimes(plan);
   }
   else
@@ -826,7 +858,7 @@ int Run(int argc, char** argv)
     if (dose && config.dose.steadyStateWindow > 0) observer.EnableSteadyState(config.dose.steadyState);
     if (snapshots)
       observer.EnableSnapshots(arguments.output / "snapshots.h5",
-                               drs::SelectSnapshotTimes(plan.commonGridNs, drs::kCommonGridPointsPerDecade,
+                               drs::SelectSnapshotTimes(plan.commonGridNs, config.dose.commonGridPointsPerDecade,
                                                         config.dose.snapshotsPerDecade));
   }
   catch (const std::exception& error)
@@ -870,7 +902,7 @@ int Run(int argc, char** argv)
   std::size_t recordCount = rows.size();
   if (dose)
   {
-    outcome = MakeDoseOutcome(plan, observer, records);
+    outcome = MakeDoseOutcome(config, plan, observer, records);
     recordCount = outcome.doseRows.size();
     WriteFile(arguments.output / "species.csv",
               [&](std::ostream& out) { drs::WriteDoseSpeciesCsv(out, outcome.doseRows); });

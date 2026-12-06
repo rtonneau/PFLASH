@@ -40,10 +40,19 @@
 //                      not compared, >= 0
 //   ageGridPointsPerDecade age-grid points per decade, 0..100; 0 = no  (default 5)
 //                      species_age.csv rows
-// The doseCutoff history has no endpointNs: it ends at beam-off, just after
-// the arrival that reaches doseGy (or earlier, at a steady-state stop). Its
-// record times are the common log grid from 1 ps, 10 per decade (TimeGrid.hh),
-// plus the age grids from 1 ps after each arrival. halfBoxUm must be the
+//   ageGridArrivals    all | last: age grids of every arrival, or of    (default all)
+//                      the last one only (the post-beam grid)
+//   commonGridPointsPerDecade common-grid points per decade, 1..100     (default 10)
+//   trackCount         the beam stops after exactly this many arrivals, (default 0 = stop
+//                      1..maxArrivals; excludes doseGy                    at doseGy)
+//   postBeamNs         chemistry after beam-off, ns, >= 0; > 0 needs    (default 0)
+//                      steadyStateWindow = 0
+// The doseCutoff history has no endpointNs: it ends at beam-off + postBeamNs,
+// beam-off being just after the arrival that reaches doseGy (or the
+// trackCount-th arrival), or earlier, at a steady-state stop. Its record times
+// are the common log grid from 1 ps, commonGridPointsPerDecade per decade
+// (TimeGrid.hh), plus beam-off, plus the age grids from 1 ps after each arrival
+// (or after the last one). halfBoxUm must be the
 // capture box of the library (checked by `history`): the dose is the energy
 // deposited in that box divided by its water mass.
 //
@@ -88,6 +97,10 @@ struct DoseCutoffConfig
   int ageGridPointsPerDecade = 5;       // 0 = no age grid
   bool snapshots = false;               // write snapshots.h5 (particle positions at the snapshot times)
   int snapshotsPerDecade = 3;           // frames per decade, a subset of the common grid
+  bool ageGridLastOnly = false;         // ageGridArrivals = last: only the last arrival's age grid
+  int commonGridPointsPerDecade = 10;   // kCommonGridPointsPerDecade by default
+  std::size_t trackCount = 0;           // > 0: stop after this many arrivals instead of at doseGy
+  double postBeamNs = 0;                // chemistry after beam-off
 };
 
 struct HistoryConfig

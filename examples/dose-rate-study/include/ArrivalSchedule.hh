@@ -126,9 +126,10 @@ ArrivalRates ComputeArrivalRates(double doseRateGyPerS, double doseGy, double bo
 struct DoseCutoffParameters
 {
   double rateHz = 0;          // packet arrival rate (ArrivalRates::packetRateHz), > 0
-  double targetEnergyEv = 0;  // > 0
+  double targetEnergyEv = 0;  // > 0 (ignored when trackCount > 0)
   std::uint64_t sourceSeed = 1;
   std::size_t firstPacket = 0;  // arrival k uses packet firstPacket + k
+  std::size_t trackCount = 0;   // > 0: exactly this many arrivals, whatever their deposit
 };
 
 struct DoseCutoffSchedule
@@ -141,17 +142,22 @@ struct DoseCutoffSchedule
 // uniform per wait, built as in SamplePoissonArrivals (wait = -log1p(-u) /
 // rate). Arrivals are added until the cumulative deposit reaches the target:
 // the last arrival K is the first with E_K >= target, so E_{K-1} < target <= E_K
-// and the overshoot E_K - target is less than one track's deposit. Arrival k
+// and the overshoot E_K - target is less than one track's deposit. With
+// trackCount > 0 the schedule holds exactly trackCount arrivals instead (the
+// same times and packets as the first trackCount arrivals of any longer
+// schedule with the same seed, rate and first packet). Arrival k
 // uses packet firstPacket + k (never reused). Throws std::runtime_error on
 // invalid parameters, "library exhausted" (the packets run out before the
 // target) or "censored" (more than maxArrivals arrivals).
 DoseCutoffSchedule SampleDoseCutoffArrivals(const DoseCutoffParameters& parameters,
                                             const std::vector<double>& packetDepositsEv, std::size_t maxArrivals);
 
-// Energy checks of a dose-cutoff history.
+// Energy checks of a dose-cutoff history. With a track-count stop,
+// targetReached means "exactly trackCount arrivals" and
+// overshootBelowOneTrack does not apply (always true).
 struct DoseEnergyChecks
 {
-  bool targetReached = false;            // E_final >= target
+  bool targetReached = false;            // E_final >= target (or the track count)
   bool overshootBelowOneTrack = false;   // E_final - (last deposit) < target
   bool beamOffHoldsEverySource = false;  // E(beam-off) == E_final
   bool injectedMatchesSchedule = false;  // deposits of the injected sources sum to E_final
@@ -164,6 +170,6 @@ struct DoseEnergyChecks
 // The two sums are compared with a relative tolerance of 1e-12 (they add the
 // same deposits, possibly in another order).
 DoseEnergyChecks CheckDoseEnergy(const DoseCutoffSchedule& schedule, double targetEnergyEv,
-                                 double energyAtBeamOffEv, double injectedDepositEv);
+                                 double energyAtBeamOffEv, double injectedDepositEv, std::size_t trackCount = 0);
 
 }  // namespace drs

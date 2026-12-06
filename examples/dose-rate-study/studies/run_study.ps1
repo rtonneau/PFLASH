@@ -111,6 +111,8 @@ function Get-StudyArgs($t) {
   foreach ($k in $t.seeds.Keys) { $a += @('--seed', "$k=$($t.seeds[$k])") }
   $a += @('--param', "rate_Gy_s=$($t.rate.ToString('R', $inv))")
   if ($null -ne $t.firstPacket) { $a += @('--param', "firstPacket=$($t.firstPacket)") }
+  if ($null -ne $t.trackCount) { $a += @('--param', "trackCount=$($t.trackCount)") }
+  if ($Orket -and $null -ne $t.priority) { $a += @('--priority', "$($t.priority)") }
   $a += @('--', $History, '--config', $t.config, '--output', '{output}')
   return , $a
 }
@@ -155,7 +157,9 @@ foreach ($run in $planDoc.runs) {
   foreach ($k in 'chemistrySeed', 'sourceSeed') { if ($run.PSObject.Properties[$k]) { $seeds[$k] = $run.$k } }
   $todo.Add([pscustomobject]@{ id = $run.id; rate = [double]$run.rate_Gy_s
       config = [IO.Path]::GetFullPath((Join-Path $planDir $run.config)); outDir = $outDir
-      rerun = $rerun; seeds = $seeds; firstPacket = $run.firstPacket; studyArgs = $null })
+      rerun = $rerun; seeds = $seeds; firstPacket = $run.firstPacket; studyArgs = $null
+      trackCount = $(if ($run.PSObject.Properties['trackCount']) { $run.trackCount } else { $null })
+      priority = $(if ($run.PSObject.Properties['priority']) { $run.priority } else { $null }) })
 }
 if ($DryRun) {
   foreach ($t in $todo) {

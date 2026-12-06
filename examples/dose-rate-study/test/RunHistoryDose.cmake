@@ -3,6 +3,11 @@
 #       (inputs: see HistoryTestInput.cmake; CONFIG must set mode = doseCutoff)
 #   [-DEXPECT_STEADY_STATE=ON]  the steady-state stop must have fired, with
 #                               extrapolated rows in species.csv
+#   [-DEXPECT_TRACKS=<K>]       trackCount stop: exactly K arrivals
+#   [-DEXPECT_POST_BEAM=ON]     postBeamNs > 0 with ageGridArrivals = last: the
+#                               last species.csv row is the chemistry end, beam-off
+#                               is a row too, and species_age.csv holds only the
+#                               last arrival
 # The history itself fails on any activation, end or energy check; this script
 # checks that it said so, and what it wrote.
 include("${CMAKE_CURRENT_LIST_DIR}/HistoryTestInput.cmake")
@@ -99,9 +104,40 @@ endif()
 list(GET lines -1 lastLine)
 string(REGEX REPLACE ",.*" "" lastTime "${lastLine}")
 string(REGEX MATCH "\"beamOff_ns\": ([0-9.eE+-]+)" beamOffMatch "${ledger}")
+set(beamOffTime "${CMAKE_MATCH_1}")
+string(REGEX MATCH "\"chemistryEnd_ns\": ([0-9.eE+-]+)" endMatch "${ledger}")
+set(endTime "${CMAKE_MATCH_1}")
 # Both files write reals with 17 significant digits.
-if(NOT lastTime STREQUAL CMAKE_MATCH_1)
-  message(FATAL_ERROR "the last species.csv time is ${lastTime}, beam-off is '${CMAKE_MATCH_1}'")
+if(NOT lastTime STREQUAL endTime)
+  message(FATAL_ERROR "the last species.csv time is ${lastTime}, the chemistry end is '${endTime}'")
+endif()
+if(EXPECT_POST_BEAM)
+  if(beamOffTime STREQUAL endTime)
+    message(FATAL_ERROR "postBeamNs > 0, yet beam-off (${beamOffTime}) is the chemistry end")
+  endif()
+  set(beamOffRow FALSE)
+  foreach(line IN LISTS lines)
+    if(line MATCHES "^${beamOffTime},")
+      set(beamOffRow TRUE)
+      break()
+    endif()
+  endforeach()
+  if(NOT beamOffRow)
+    message(FATAL_ERROR "species.csv has no row at beam-off (${beamOffTime} ns)")
+  endif()
+elseif(NOT lastTime STREQUAL beamOffTime)
+  message(FATAL_ERROR "the last species.csv time is ${lastTime}, beam-off is '${beamOffTime}'")
+endif()
+if(DEFINED EXPECT_TRACKS)
+  if(NOT sourceCount EQUAL EXPECT_TRACKS)
+    message(FATAL_ERROR "trackCount ${EXPECT_TRACKS}: ${sourceCount} arrivals")
+  endif()
+  foreach(check "\"stopRule\": \"trackCount\"" "\"trackCount\": ${EXPECT_TRACKS}")
+    string(FIND "${ledger}" "${check}" found)
+    if(found EQUAL -1)
+      message(FATAL_ERROR "ledger.json lacks ${check}")
+    endif()
+  endforeach()
 endif()
 
 file(STRINGS "${historyOutput}/species_age.csv" ageLines ENCODING UTF-8)
@@ -109,6 +145,20 @@ list(GET ageLines 0 ageHeader)
 if(NOT ageHeader STREQUAL
    "arrivalIndex,ageNs,timeNs,species,count,energyDepositEv,doseGy,gCumulativePer100eV,gFinalPer100eV")
   message(FATAL_ERROR "species_age.csv: unexpected header '${ageHeader}'")
+endif()
+if(EXPECT_POST_BEAM)
+  # Only the last arrival's grid, up to the chemistry end (ages up to postBeamNs).
+  list(POP_FRONT ageLines)
+  list(LENGTH ageLines ageRowCount)
+  if(ageRowCount EQUAL 0)
+    message(FATAL_ERROR "species_age.csv has no post-beam row")
+  endif()
+  math(EXPR lastArrival "${sourceCount} - 1")
+  foreach(line IN LISTS ageLines)
+    if(NOT line MATCHES "^${lastArrival},")
+      message(FATAL_ERROR "species_age.csv: a row of another arrival than ${lastArrival}: ${line}")
+    endif()
+  endforeach()
 endif()
 
 string(REGEX MATCH " molecules=([0-9]+)" moleculeMatch "${doneLine}")

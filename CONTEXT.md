@@ -222,10 +222,33 @@ chemistry workers would change the model.
 **Dose cutoff** (dose-rate study):
 The target total dose of one irradiation history (1 Gy in the dose-rate study).
 Tracks arrive (the first at t = 0, the rest Poisson at the rate set by the mean
-dose rate) until the deposited dose reaches it; that arrival is **Beam-off**, the
-end of the history's chemistry. The delivered dose overshoots by at most one track.
+dose rate) until the deposited dose reaches it; that arrival is **Beam-off**. The
+chemistry ends at Beam-off, or after the **Post-beam window** when one is set. The
+delivered dose overshoots by at most one track.
 _Avoid_: "dose cap" (suggests discarding tracks), "exposure duration" (that fixes
 the time window instead).
+
+**Beam stop** (dose-rate study):
+Ending the beam after exactly k tracks instead of at a target dose; the dose at the
+stop is whatever those k tracks deposited.
+_Avoid_: "dose cutoff" (that stops at a dose, not at a track count).
+
+**Post-beam window** (dose-rate study):
+The chemistry after **Beam-off** with no new tracks (1 us in the beam-stop study);
+it shows how the system relaxes once irradiation ends.
+_Avoid_: "pause" (no beam resumes after it).
+
+**Stop series** (dose-rate study):
+The runs of one dose rate and one realization that stop after increasing track
+counts. They share the same tracks in the same order, so each is a snapshot of one
+history at a different stop, each followed by its own **Post-beam window**; the
+windows are not chained.
+
+**Active energy** (dose-rate study):
+The energy deposited by the tracks activated in the last 1 us before **Beam-off**:
+the tracks whose spurs are still evolving in the **Post-beam window**. At low dose
+rates it is the last track alone. Post-beam changes are normalised by it rather than
+by the total dose, which would dilute one fresh track among all earlier ones.
 
 **Steady-state stop** (dose-rate study):
 Ending a history before **Beam-off** once every species' mean count over the last
@@ -289,3 +312,28 @@ machine, `${STUDIES_ROOT}` path, report link). The only trace of study data in g
 The fixed primary-arrival window length, equal to nominal dose divided by requested
 mean dose rate. Poisson arrivals make each history's actual deposited dose fluctuate;
 actual dose is measured from deposited energy rather than forced to the nominal dose.
+
+**Phase-space file** (phase-space-source):
+The stage-1 output of `examples/phase-space-source`: a binary `.phsp` file of fixed-size
+records plus a `.json` header (format version, unique file ID, digest, beam, depth, box,
+lattice pitch, physics, seed, number of primaries fired, number of histories written).
+One record is one **Inward crossing**. Read once per stage-2 run; any number of runs may
+read it.
+_Avoid_: "track packet" (that is a species cloud at 1 ps, not particles).
+
+**Phase-space history** (phase-space-source):
+All records of one stage-1 primary in one scoring box (lattice box index ix, iy),
+identified by (file ID, history index), the index counting written histories 0..N-1 in
+file order (sorted by stage-1 event ID, then box). A primary entering several lattice
+boxes gives several histories. Primaries with no crossing are not written but are
+counted in the header. One phase-space history is one stage-2 event.
+_Avoid_: "track" for the group (a history holds many tracks).
+
+**Inward crossing** (phase-space-source):
+A step of any track that starts outside a scoring box and ends inside it in stage 1. The
+same track can cross inward several times; each crossing is one record (ADR 0014).
+
+**Scoring lattice** (phase-space-source):
+Identical scoring boxes on a lateral square lattice of pitch P at the scoring depth,
+used to represent a broad uniform beam; each record is shifted into its own box's frame.
+Pitch 0 means a single box on the axis.

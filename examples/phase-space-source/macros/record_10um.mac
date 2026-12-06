@@ -1,0 +1,33 @@
+# phsp-record macro of Study 2026-12-01__dose-rate-phsp500-10um-1Gy:
+# 500 keV e- along +z into a 1 mm water phantom cube, one 4 um scoring box per
+# 50 um lattice cell, box front face 10 um below the entrance face (centre at
+# 12 um depth). Beam uniform over ONE lattice cell (broad-beam equivalence,
+# ADR 0014): /gps/pos/halfx,halfy = P / 2, source on the -z face (-0.5 mm).
+#
+#   phsp-record macros/record_10um.mac --threads 16 --seed 20261201 --output <dir>/record
+
+/control/verbose 1
+/run/verbose 1
+/process/em/verbose 0
+
+# ---- Geometry (PreInit) ----
+/phsp/geom/phantomSide 1 mm
+/phsp/geom/depth 12 um
+/phsp/geom/boxSide 4 um
+/phsp/geom/shell 1 um
+/phsp/geom/latticePitch 50 um
+
+/run/initialize
+
+# ---- Beam: 500 keV e-, +z, uniform over one 50 um x 50 um cell ----
+/gps/particle e-
+/gps/ene/type Mono
+/gps/ene/mono 500 keV
+/gps/direction 0 0 1
+/gps/pos/type Plane
+/gps/pos/shape Square
+/gps/pos/centre 0 0 -0.5 mm
+/gps/pos/halfx 25 um
+/gps/pos/halfy 25 um
+
+/run/beamOn 3000000

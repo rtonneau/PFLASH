@@ -268,6 +268,41 @@ void TestDoseCutoffSchedule()
   CHECK_THROWS(SampleDoseCutoffArrivals(DoseParams(55), {10, -1}, 100), "negative");
 }
 
+void TestTrackCountSchedule()
+{
+  const std::vector<double> deposits{10, 20, 30, 40, 50};
+  auto byCount = [](std::size_t count, std::uint64_t seed = 3) {
+    auto p = DoseParams(0, seed);  // the target energy is ignored with a track count
+    p.trackCount = count;
+    return p;
+  };
+  const auto three = SampleDoseCutoffArrivals(byCount(3), deposits, 100);
+  CHECK(three.arrivals.size() == 3);
+  CHECK((three.cumulativeEnergyEv == std::vector<double>{10, 30, 60}));
+  // A shorter stop is the prefix of a longer one: same times, same packets.
+  const auto five = SampleDoseCutoffArrivals(byCount(5), deposits, 100);
+  CHECK(five.arrivals.size() == 5);
+  for (std::size_t k = 0; k < three.arrivals.size(); ++k)
+  {
+    CHECK(five.arrivals[k].timeNs == three.arrivals[k].timeNs);
+    CHECK(five.arrivals[k].packetIndex == three.arrivals[k].packetIndex);
+  }
+  // The same times as a dose stop with the same seed.
+  const auto dose = SampleDoseCutoffArrivals(DoseParams(55), deposits, 100);
+  for (std::size_t k = 0; k < dose.arrivals.size(); ++k) CHECK(dose.arrivals[k].timeNs == three.arrivals[k].timeNs);
+  // Zero-deposit packets still count as tracks.
+  CHECK(SampleDoseCutoffArrivals(byCount(2), {0, 0, 0}, 100).arrivals.size() == 2);
+
+  CHECK_THROWS(SampleDoseCutoffArrivals(byCount(6), deposits, 100), "track count was not reached");
+  CHECK_THROWS(SampleDoseCutoffArrivals(byCount(3), deposits, 2), "censored");
+
+  DoseCutoffSchedule s;
+  s.cumulativeEnergyEv = {10, 30, 60};
+  CHECK(CheckDoseEnergy(s, 0, 60, 60, 3).AllPassed());
+  CHECK(!CheckDoseEnergy(s, 0, 60, 60, 4).targetReached);
+  CHECK(CheckDoseEnergy(s, 25, 60, 60, 3).overshootBelowOneTrack);  // overshoot does not apply
+}
+
 void TestDoseCutoffStatistics()
 {
   // 1 eV per packet, target 20000 eV: 20000 arrivals, 19999 exponential waits
@@ -310,6 +345,7 @@ int main()
   TestPoissonEdgeCases();
   TestArrivalRates();
   TestDoseCutoffSchedule();
+  TestTrackCountSchedule();
   TestDoseCutoffStatistics();
   TestDoseEnergyChecks();
   std::puts("ArrivalScheduleTest passed");
