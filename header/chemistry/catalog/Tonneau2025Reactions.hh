@@ -69,11 +69,9 @@
 /// k * 1e-3 m3/(mole s); s^-1 rows as k / s. Like-species rows (R1, R19, R24,
 /// R34, R41, R46) take the table's k as Geant4's rate constant, the convention
 /// PureWater and BoscoloChem use for their tabulated values.
-/// Open point (not changed here): Tonneau2025Table reads R57 (0.155), R66
-/// (19.0), R69 (1.27e6) and R73 (1.27e6) as s^-1. Detailed balance with their
-/// reverse reactions (R56, R67, R68, R72) and the pKa values of HO2, H, H2O2,
-/// OH suggests M^-1 s^-1 to be multiplied by [H2O] = 55.5 M (PureWater does
-/// so for the same four reactions; G4EmDNAChemistry_option3 does not).
+/// The M^-1 s^-1 rows against H2O (R57, R66, R69, R73) are entered as
+/// k * 55.5 M, as PureWater does for the same four reactions with 55.3 M.
+/// Up to 1.4.0 they were entered as k / s, about 55 times too slow.
 ///
 /// Reaction types (reaction table, IRT_syn): a pair also in PureWater copies
 /// its type ("PW"). The other pairs ("G4") are in no Geant4 stock table

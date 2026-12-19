@@ -97,7 +97,7 @@ static void TestPinnedRates()
   assert(Near(Find(58)->k, 2.11e-5) && Find(58)->unit == Unit::ZeroOrder);
   assert(Near(Find(59)->k, 1.18e11) && Find(59)->unit == Unit::SecondOrder);
   assert(Near(Find(66)->k, 19.0) && Find(66)->source == 'D');
-  assert(Near(Find(73)->k, 1.27e6) && Find(73)->unit == Unit::FirstOrder);
+  assert(Near(Find(73)->k, 1.27e6) && Find(73)->unit == Unit::SecondOrder);
 }
 
 static void TestPinnedSpecies()
@@ -323,6 +323,33 @@ static void TestBulkReactionList()
   assert(r55 != nullptr && Near(r55->rate, 1.10e5 / s) && SameProducts(r55->products, {"O2", kOH}));
 }
 
+// Each "+ H2O -> ... + OH-" row must balance its reverse at the same pKa as the
+// "-> ... + H3O+" row of the same couple: pKa = -log10(Kw k_back / k_forward).
+static void TestWaterReactionsBalance()
+{
+  const auto list = TR::BuildTonneau2025BulkReactions();
+  const double perSecond = 1.0 / s;
+  struct Couple
+  {
+    std::string acid, base;
+    double pKa;
+  };
+  for (const auto& c : {Couple{kHO2, "O2m", 4.81}, Couple{"H", "e_aq", 9.55},
+                        Couple{"H2O2", "HO2m", 11.73}, Couple{kOH, "Om", 11.73}}) {
+    const auto* hydrolysis = FindBulk(list, c.base, "H2O");      // base + H2O -> acid + OH-
+    const auto* deprotonation = FindBulk(list, c.acid, "OHm(B)");  // acid + OH- -> base + H2O
+    const auto* dissociation = FindBulk(list, c.acid, "H2O");    // acid -> base + H3O+
+    const auto* protonation = FindBulk(list, c.base, "H3Op(B)");
+    assert(hydrolysis != nullptr && deprotonation != nullptr);
+    assert(dissociation != nullptr && protonation != nullptr);
+    const double viaOH =
+      14.0 + std::log10((hydrolysis->rate / perSecond) / (deprotonation->rate / kM));
+    const double viaH3O = -std::log10((dissociation->rate / perSecond) / (protonation->rate / kM));
+    assert(std::fabs(viaOH - c.pKa) < 0.15);
+    assert(std::fabs(viaH3O - c.pKa) < 0.15);
+  }
+}
+
 static void TestTypeOneSpeciesHaveRadii()
 {
   // Configurations given a vdW radius by G4ChemDissociationChannels_option1,
@@ -355,6 +382,7 @@ int main()
   TestPinnedReactionTypes();
   TestSpeciesNames();
   TestBulkReactionList();
+  TestWaterReactionsBalance();
   TestTypeOneSpeciesHaveRadii();
   std::cout << "Tonneau2025TableTest: all tests passed\n";
   return 0;
