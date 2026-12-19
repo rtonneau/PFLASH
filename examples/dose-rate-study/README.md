@@ -22,6 +22,12 @@ including the doseCutoff mode (constant dose rate up to a set dose).
   them. `UhdrExampleReactions`, `Tonneau2025Reactions` and `Tonneau2025Table`
   are copies of the PFLASH files. `Tonneau2025` R23 (H + H2O -> H2 + OH) is not
   a bulk reaction, so it has no effect here.
+- Each bulk reaction is a separate process and always acts, so HO2/O2-,
+  H2O2/HO2- and OH/O- follow the pH. `bulkReactions = legacy` brings back the
+  behaviour before 2026-12-19 (these pairs never convert, and partners of
+  similar rate act too slowly), only to reproduce older studies. The full
+  treatment is costly with O2 at low dose rate or low pH: 20 tracks at 1 Gy/s,
+  21 % O2 and pH 7 took 183 s instead of 19 s.
 - IRT_syn time-step model only, no mesoscopic stage.
 - The bulk buffer has its own reservoir (500 um half side, the PFLASH
   default), not the 4 um box. Geant4 rounds the bulk molecule count down to

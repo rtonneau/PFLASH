@@ -208,6 +208,10 @@ void TestMedium()
   CHECK(!Read(kPoisson + "pH = none\n").medium.acidBaseBuffer);
 
   CHECK(base.medium.chemistry == "PureWater");
+  CHECK(!base.medium.legacyBulk);
+  CHECK(Read(kDose + "bulkReactions = legacy\n").medium.legacyBulk);
+  CHECK(!Read(kDose + "bulkReactions = full\n").medium.legacyBulk);
+  CHECK_THROWS(Read(kDose + "bulkReactions = some\n"), "must be full or legacy");
   CHECK(Read(kDose + "chemistry = UhdrExample\n").medium.chemistry == "UhdrExample");
   CHECK(Read(kDose + "chemistry = Tonneau2025\n").medium.chemistry == "Tonneau2025");
   CHECK_THROWS(Read(kDose + "chemistry = Other\n"), "must be PureWater, UhdrExample or Tonneau2025");

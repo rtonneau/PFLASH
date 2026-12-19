@@ -74,11 +74,12 @@ const Network& FindNetwork(const std::string& name)
 
 // Same conversion as the main project's DnaChemistryList (MakeBulkReactionData).
 G4DNAMolecularReactionData* MakeBulkReactionData(const G4MolecularConfiguration* molecule,
-                                                 const ChemistryTypes::BulkReaction& reaction)
+                                                 const ChemistryTypes::BulkReaction& reaction, bool legacy)
 {
   auto* data = new G4DNAMolecularReactionData(reaction.rate, molecule, Conf(reaction.partner));
   for (const auto& product : reaction.products) data->AddProduct(Conf(product));
-  if (reaction.reactionType != 0 &&
+  // Types 6, 7 and 8 stay unset unless legacy: see RegisterBulkReactionProcesses.
+  if (legacy && reaction.reactionType != 0 &&
       (reaction.reactionType != 1 || ChemistryTypes::PartialReactionsEnabled()))
     data->SetReactionType(reaction.reactionType);
   return data;
@@ -214,15 +215,39 @@ void PureWaterChemistryList::ConstructProcess()
 void PureWaterChemistryList::RegisterBulkReactionProcesses()
 {
   auto* helper = G4PhysicsListHelper::GetPhysicsListHelper();
+  // One process per reaction, all type 0, for two reasons (Geant4 11.4.3):
+  // - G4DNAScavengerProcess fires a reaction of type 6, 7 or 8 (the HO2/O2-,
+  //   H2O2/HO2- and OH/O- pairs) only while its G4ChemEquilibrium is on. That
+  //   needs the bulk reactions in the reaction table, and lasts 10 us after
+  //   the last other reaction of the pair. Other types always fire.
+  // - With several partners in one process, it picks a partner with probability
+  //   k_i/K and then samples the time with k_i, not K, so partners of similar
+  //   rate act too slowly. Separate processes compete correctly.
   // Registered on each configuration's own definition (OHm, Om, HO2m, O2m and
   // O3m have private definitions, see the main project's DnaChemistryList).
   for (const auto& entry : FindNetwork(fWorld->GetMedium().chemistry).buildBulkReactions())
   {
     const auto* molecule = Conf(entry.molecule);
-    auto* process = new G4DNAScavengerProcess("G4DNAScavengerProcess", *fWorld->GetChemistryBoundary());
+    auto* definition = const_cast<G4MoleculeDefinition*>(molecule->GetDefinition());
+    const bool legacy = fWorld->GetMedium().legacyBulk;
+    G4DNAScavengerProcess* process = nullptr;
     for (const auto& reaction : entry.reactions)
-      process->SetReaction(molecule, MakeBulkReactionData(molecule, reaction));
-    helper->RegisterProcess(process, const_cast<G4MoleculeDefinition*>(molecule->GetDefinition()));
+    {
+      const bool first = process == nullptr;
+      if (first || !legacy)
+      {
+        process = new G4DNAScavengerProcess("G4DNAScavengerProcess", *fWorld->GetChemistryBoundary());
+        process->SetReaction(molecule, MakeBulkReactionData(molecule, reaction, legacy));
+        // The helper accepts one process of this sub-type per molecule; the
+        // others go to the process manager, as the discrete processes they are.
+        if (first ? !helper->RegisterProcess(process, definition)
+                  : definition->GetProcessManager()->AddDiscreteProcess(process) < 0)
+          G4Exception("PureWaterChemistryList", "DRS_BULK_PROCESS", FatalException,
+                      ("cannot register a bulk reaction of " + entry.molecule).c_str());
+      }
+      else
+        process->SetReaction(molecule, MakeBulkReactionData(molecule, reaction, legacy));
+    }
   }
 }
 

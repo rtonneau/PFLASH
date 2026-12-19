@@ -629,6 +629,7 @@ drs::JsonValue MakeLedger(const LedgerInput& in)
     auto mediumNode = JsonValue::Object();
     mediumNode.Set("acidBaseBuffer", JsonValue::Bool(config.medium.acidBaseBuffer));
     mediumNode.Set("pH", config.medium.acidBaseBuffer ? JsonValue::Real(config.medium.pH) : JsonValue());
+    mediumNode.Set("bulkReactions", JsonValue::String(config.medium.legacyBulk ? "legacy" : "full"));
     mediumNode.Set("o2Percent", JsonValue::Real(config.medium.o2Percent));
     mediumNode.Set("o2_mM", JsonValue::Real(config.medium.O2Molar() * 1e3));
     root.Set("mediumSettings", mediumNode);
@@ -861,6 +862,7 @@ int Run(int argc, char** argv)
   drs::PureWaterMedium medium;
   medium.acidBaseBuffer = config.medium.acidBaseBuffer;
   medium.chemistry = config.medium.chemistry;
+  medium.legacyBulk = config.medium.legacyBulk;
   medium.pH = config.medium.pH;
   medium.o2Molar = config.medium.O2Molar();
   auto* physics = new drs::DrsPhysicsList(config.halfBoxNm * nm, medium);

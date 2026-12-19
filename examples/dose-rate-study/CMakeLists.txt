@@ -243,6 +243,26 @@ foreach(network UhdrExample Tonneau2025)
       -DEXPECT_TRACKS=5 -DEXPECT_POST_BEAM=ON -DEXPECT_CHEMISTRY=${network}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistoryDose.cmake)
 endforeach()
+# Acid-base balance: 20 us after the beam, the HO2 share of HO2 + O2- must match
+# the pH (pKa 4.8): about 50 % at pH 4.8, 0.6 % at pH 7.
+foreach(network PureWater UhdrExample Tonneau2025)
+  foreach(case "4.8|30|70" "7|0|5")
+    string(REPLACE "|" ";" case "${case}")
+    list(GET case 0 pH)
+    list(GET case 1 minShare)
+    list(GET case 2 maxShare)
+    set(testName HistoryAcidBase${network}_pH${pH})
+    add_test(NAME ${testName}
+      COMMAND ${CMAKE_COMMAND}
+        -DHISTORY=$<TARGET_FILE:history>
+        -DWORK_DIR=${drsTestOutput}/${testName}
+        -DLIBRARY=${drsCaptureLibrary}
+        "-DCONFIG=${drsDoseConfig}|chemistry = ${network}|pH = ${pH}|o2Percent = 21|trackCount = 5|postBeamNs = 20000|steadyStateWindow = 0|ageGridArrivals = last"
+        -DEXPECT_TRACKS=5 -DEXPECT_POST_BEAM=ON -DMIN_HO2_SHARE=${minShare} -DMAX_HO2_SHARE=${maxShare}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistoryDose.cmake)
+    set_tests_properties(${testName} PROPERTIES FIXTURES_REQUIRED DrsCaptureLibrary)
+  endforeach()
+endforeach()
 set_tests_properties(HistoryDoseCutoff HistoryDoseSteadyState HistoryTrackCountPostBeam
   HistoryChemistryUhdrExample HistoryChemistryTonneau2025 PROPERTIES
   FIXTURES_REQUIRED DrsCaptureLibrary)

@@ -30,6 +30,9 @@
 //                      lines during the chemistry, >= 0
 //   pH                 pH of the acid-base buffer, in (0, 14), or none   (default 7)
 //                      (none = unbuffered: no H3Op(B), OHm(B))
+//   bulkReactions      full: every bulk reaction acts at its own rate.  (default full)
+//                      legacy: as before 2026-12-19, HO2/O2-, H2O2/HO2- and OH/O-
+//                      never convert with pH; only to reproduce older studies
 //   chemistry          reaction network: PureWater, UhdrExample or      (default PureWater)
 //                      Tonneau2025
 //   o2Percent          dissolved O2 as % of air saturation at 1 atm O2, (default 0 = no O2)
@@ -116,6 +119,7 @@ struct MediumConfig
 {
   std::string chemistry = "PureWater";  // reaction network
   bool acidBaseBuffer = true;  // false: pH = none
+  bool legacyBulk = false;     // bulkReactions = legacy
   double pH = 7.0;
   double o2Percent = 0;
   double O2Molar() const { return o2Percent / 100.0 * kO2HenryMolarPerAtm; }
