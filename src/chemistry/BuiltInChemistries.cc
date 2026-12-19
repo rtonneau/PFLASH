@@ -9,6 +9,7 @@
 #include "chemistry/catalog/Farokhi2023Reactions.hh"
 #include "chemistry/catalog/PureWaterReactions.hh"
 #include "chemistry/catalog/Tonneau2025Reactions.hh"
+#include "chemistry/catalog/UhdrExampleReactions.hh"
 
 #include "globals.hh"
 
@@ -39,4 +40,6 @@ void BuiltInChemistries::Register()
        &Tonneau2025Reactions::ConstructTonneau2025Molecules});
   add({"Farokhi2023", &Farokhi2023Reactions::BuildFarokhiReactions,
        &Farokhi2023Reactions::BuildFarokhiBulkReactions});
+  add({"UhdrExample", &UhdrExampleReactions::BuildUhdrExampleReactions,
+       &UhdrExampleReactions::BuildUhdrExampleBulkReactions});
 }

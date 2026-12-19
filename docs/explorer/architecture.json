@@ -364,6 +364,20 @@
             "Farokhi2023Reactions"
           ],
           "review": true
+        },
+        {
+          "id": "uhdr-example",
+          "title": "UhdrExample",
+          "role": "Geant4 UHDR example constants",
+          "summary": "Chemistry with the PureWater reactions and the rate constants of the Geant4 11.4.3 example medical/dna/UHDR, without its CO2, HCO3-, nitrogen and methanol reactions. PureWater differs from it in 7 of the 9 primary reactions. The full table is below.",
+          "files": [
+            "src/chemistry/catalog/UhdrExampleReactions.cc",
+            "header/chemistry/catalog/UhdrExampleReactions.hh"
+          ],
+          "symbols": [
+            "UhdrExampleReactions"
+          ],
+          "review": true
         }
       ],
       "otherFiles": [
@@ -886,6 +900,10 @@
     {
       "from": "registry",
       "to": "farokhi"
+    },
+    {
+      "from": "registry",
+      "to": "uhdr-example"
     },
     {
       "from": "time-step",

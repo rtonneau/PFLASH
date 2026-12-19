@@ -87,11 +87,18 @@ std::vector<std::string> ToBuffer(std::vector<std::string> names)
   return names;
 }
 
-/// Rate constant in Geant4 internal units.
+constexpr G4double kWater_M = 55.5;  // [H2O] in mol/L, as used for the paper
+
+/// Rate constant in Geant4 internal units. A second-order row whose only
+/// solute reacts with H2O (R57, R66, R69, R73) becomes first order, k [H2O]:
+/// Geant4 takes an "H2O" partner's rate as a first-order rate.
 G4double Rate(const Reaction& reaction)
 {
   switch (reaction.unit) {
     case Unit::SecondOrder:
+      if (Expand(reaction.reactants).size() == 1) {
+        return reaction.k * kWater_M / s;
+      }
       return reaction.k * (1e-3 * m3 / (mole * s));
     case Unit::FirstOrder:
       return reaction.k / s;

@@ -44,6 +44,11 @@ so the network is exercised at the earlier times the paper does not reach.
 _Avoid_: "homogeneous chemistry" for the Chemistry itself (that is the paper's phase,
 not a selectable name).
 
+**UhdrExample** (Chemistry):
+The water and O2 reactions of the Geant4 11.4.3 example `medical/dna/UHDR`, with that
+example's rate constants and without its CO2, HCO3-, nitrogen and methanol reactions.
+_Avoid_: "PureWater" for the example's constants (it differs in 7 of 9 primary reactions).
+
 **Scavenger**:
 An *exogenous* dissolved species present in the sample as a bulk component (e.g.
 atmospheric O2, set via `/chem/env/scavenger O2 21 %`), acting as an additional

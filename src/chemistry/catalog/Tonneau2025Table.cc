@@ -71,7 +71,7 @@ std::vector<Reaction> MakeReactions()
       {54, {{"O3-"}, {"H3O+"}}, {{"O2"}, {"OH."}, {"H2O"}}, 9.00e10, Unit::SecondOrder, 'A', false},
       {55, {{"HO3"}}, {{"O2"}, {"OH."}}, 1.10e5, Unit::FirstOrder, 'A', false},
       {56, {{"HO2."}, {"OH-"}}, {{"O2-"}, {"H2O"}}, 1.33e10, Unit::SecondOrder, 'A', false},
-      {57, {{"O2-"}, {"H2O"}}, {{"HO2."}, {"OH-"}}, 0.155, Unit::FirstOrder, 'A', false},
+      {57, {{"O2-"}, {"H2O"}}, {{"HO2."}, {"OH-"}}, 0.155, Unit::SecondOrder, 'A', false},
       {58, {{"H2O", 2}}, {{"H3O+"}, {"OH-"}}, 2.11e-5, Unit::ZeroOrder, 'A', true},
       {59, {{"H3O+"}, {"OH-"}}, {{"H2O", 2}}, 1.18e11, Unit::SecondOrder, 'A', true},
       {60, {{"OH."}, {"H2O"}}, {{"H3O+"}, {"O-"}}, 9.43e-2, Unit::FirstOrder, 'A', true},
@@ -80,14 +80,14 @@ std::vector<Reaction> MakeReactions()
       {63, {{"H3O+"}, {"HO2-"}}, {{"H2O2"}, {"H2O"}}, 5.02e10, Unit::SecondOrder, 'A', true},
       {64, {{"HO2."}, {"H2O"}}, {{"H3O+"}, {"O2-"}}, 7.73e5, Unit::FirstOrder, 'A', true},
       {65, {{"H3O+"}, {"O2-"}}, {{"HO2."}, {"H2O"}}, 5.02e10, Unit::SecondOrder, 'A', true},
-      {66, {{"e-aq"}, {"H2O"}}, {{"H."}, {"OH-"}}, 19.0, Unit::FirstOrder, 'D', true},
+      {66, {{"e-aq"}, {"H2O"}}, {{"H."}, {"OH-"}}, 19.0, Unit::SecondOrder, 'D', true},
       {67, {{"H."}, {"OH-"}}, {{"e-aq"}, {"H2O"}}, 2.20e7, Unit::SecondOrder, 'D', true},
       {68, {{"H2O2"}, {"OH-"}}, {{"HO2-"}, {"H2O"}}, 1.33e10, Unit::SecondOrder, 'A', true},
-      {69, {{"HO2-"}, {"H2O"}}, {{"H2O2"}, {"OH-"}}, 1.27e6, Unit::FirstOrder, 'A', true},
+      {69, {{"HO2-"}, {"H2O"}}, {{"H2O2"}, {"OH-"}}, 1.27e6, Unit::SecondOrder, 'A', true},
       {70, {{"e-aq"}, {"H3O+"}}, {{"H."}, {"H2O"}}, 2.09e10, Unit::SecondOrder, 'A', true},
       {71, {{"H."}, {"H2O"}}, {{"e-aq"}, {"H3O+"}}, 5.83, Unit::FirstOrder, 'A', true},
       {72, {{"OH."}, {"OH-"}}, {{"O-"}, {"H2O"}}, 1.33e10, Unit::SecondOrder, 'A', true},
-      {73, {{"O-"}, {"H2O"}}, {{"OH."}, {"OH-"}}, 1.27e6, Unit::FirstOrder, 'A', true},
+      {73, {{"O-"}, {"H2O"}}, {{"OH."}, {"OH-"}}, 1.27e6, Unit::SecondOrder, 'A', true},
   };
 }
 }  // namespace
