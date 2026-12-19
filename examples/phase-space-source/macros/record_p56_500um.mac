@@ -1,0 +1,31 @@
+# phsp-record macro of Study 2026-12-07__blain-proton-dose-rate:
+# 56 MeV protons along +z into a 1 mm water phantom cube (1.13 keV/um in the box,
+# stage 2, as Blain et al. 2022's 1.14-1.17 keV/um), one 4 um scoring box per
+# 50 um lattice cell, box centre at 500 um depth (delta-ray equilibrium). Beam
+# uniform over ONE lattice cell (broad-beam equivalence, ADR 0014).
+#
+#   phsp-record macros/record_p56_500um.mac --threads 16 --seed 20261207 --output <dir>/record
+
+/control/verbose 1
+/run/verbose 1
+/process/em/verbose 0
+
+/phsp/geom/phantomSide 1 mm
+/phsp/geom/depth 500 um
+/phsp/geom/boxSide 4 um
+/phsp/geom/shell 1 um
+/phsp/geom/latticePitch 50 um
+
+/run/initialize
+
+/gps/particle proton
+/gps/ene/type Mono
+/gps/ene/mono 56 MeV
+/gps/direction 0 0 1
+/gps/pos/type Plane
+/gps/pos/shape Square
+/gps/pos/centre 0 0 -0.5 mm
+/gps/pos/halfx 25 um
+/gps/pos/halfy 25 um
+
+/run/beamOn 300000
