@@ -105,6 +105,9 @@ set(drsPhysicsSources
   src/DrsPhysicsList.cc
   src/PureWaterChemistryList.cc
   src/PureWaterReactions.cc
+  src/UhdrExampleReactions.cc
+  src/Tonneau2025Reactions.cc
+  src/Tonneau2025Table.cc
   src/HistoryBoundedBrownianAction.cc)
 
 # snapshots-check: validate the snapshots.h5 of a doseCutoff history (HDF5 only).
@@ -229,7 +232,19 @@ add_test(NAME HistoryTrackCountPostBeam
     "-DCONFIG=${drsDoseConfig}|trackCount = 5|postBeamNs = 100|steadyStateWindow = 0|ageGridArrivals = last|ageGridPointsPerDecade = 20|commonGridPointsPerDecade = 20"
     -DEXPECT_TRACKS=5 -DEXPECT_POST_BEAM=ON
     -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistoryDose.cmake)
-set_tests_properties(HistoryDoseCutoff HistoryDoseSteadyState HistoryTrackCountPostBeam PROPERTIES
+# The other two reaction networks, with dissolved O2 and post-beam chemistry.
+foreach(network UhdrExample Tonneau2025)
+  add_test(NAME HistoryChemistry${network}
+    COMMAND ${CMAKE_COMMAND}
+      -DHISTORY=$<TARGET_FILE:history>
+      -DWORK_DIR=${drsTestOutput}/history-chemistry-${network}
+      -DLIBRARY=${drsCaptureLibrary}
+      "-DCONFIG=${drsDoseConfig}|chemistry = ${network}|o2Percent = 21|trackCount = 5|postBeamNs = 1000|steadyStateWindow = 0|ageGridArrivals = last"
+      -DEXPECT_TRACKS=5 -DEXPECT_POST_BEAM=ON -DEXPECT_CHEMISTRY=${network}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistoryDose.cmake)
+endforeach()
+set_tests_properties(HistoryDoseCutoff HistoryDoseSteadyState HistoryTrackCountPostBeam
+  HistoryChemistryUhdrExample HistoryChemistryTonneau2025 PROPERTIES
   FIXTURES_REQUIRED DrsCaptureLibrary)
 
 # ---- History snapshots (1e4 Gy/s, 0.005 Gy) -----------------------------------

@@ -609,11 +609,30 @@ drs::JsonValue MakeLedger(const LedgerInput& in)
   root.Set("compatibilityTag", JsonValue::String(drs::kPacketCompatibilityTag));
   root.Set("geant4Version", JsonValue::String(G4Version));
   root.Set("physics", JsonValue::String("G4EmDNAPhysics_option2"));
-  root.Set("chemistry", JsonValue::String("PureWater (copied network + acid-base buffer), pH 7, IRT_syn"));
+  root.Set("chemistry", JsonValue::String(config.medium.chemistry + " (copied network + bulk reactions), IRT_syn"));
+  root.Set("chemistryNetwork", JsonValue::String(config.medium.chemistry));
   root.Set("chemistryTimeStepModel", JsonValue::String("IRT_syn"));
   // Built against a kernel with RegisterSourceActivation (source-contacts patch).
   root.Set("sourceActivation", JsonValue::Bool(DRS_HAS_SOURCE_ACTIVATION != 0));
-  root.Set("medium", JsonValue::String("G4_WATER, pH 7 acid-base buffer (H3Op(B), OHm(B)), no O2"));
+  {
+    std::ostringstream text;
+    text << "G4_WATER, ";
+    if (config.medium.acidBaseBuffer)
+      text << "pH " << config.medium.pH << " acid-base buffer (H3Op(B), OHm(B))";
+    else
+      text << "no acid-base buffer (pH none)";
+    if (config.medium.o2Percent > 0)
+      text << ", O2 " << config.medium.o2Percent << " % (" << config.medium.O2Molar() * 1e3 << " mM)";
+    else
+      text << ", no O2";
+    root.Set("medium", JsonValue::String(text.str()));
+    auto mediumNode = JsonValue::Object();
+    mediumNode.Set("acidBaseBuffer", JsonValue::Bool(config.medium.acidBaseBuffer));
+    mediumNode.Set("pH", config.medium.acidBaseBuffer ? JsonValue::Real(config.medium.pH) : JsonValue());
+    mediumNode.Set("o2Percent", JsonValue::Real(config.medium.o2Percent));
+    mediumNode.Set("o2_mM", JsonValue::Real(config.medium.O2Molar() * 1e3));
+    root.Set("mediumSettings", mediumNode);
+  }
   root.Set("approach", JsonValue::String("separately captured precursor packets injected into one shared "
                                          "standalone IRT_syn history, each source activating at its own time"));
   root.Set("randomEngine", JsonValue::String(G4Random::getTheEngine()->name()));
@@ -839,7 +858,12 @@ int Run(int argc, char** argv)
 
   std::unique_ptr<G4RunManager> runManager(G4RunManagerFactory::CreateRunManager(G4RunManagerType::SerialOnly));
   runManager->SetUserInitialization(new drs::HistoryDetectorConstruction(config.worldHalfSideNm * nm));
-  auto* physics = new drs::DrsPhysicsList(config.halfBoxNm * nm);
+  drs::PureWaterMedium medium;
+  medium.acidBaseBuffer = config.medium.acidBaseBuffer;
+  medium.chemistry = config.medium.chemistry;
+  medium.pH = config.medium.pH;
+  medium.o2Molar = config.medium.O2Molar();
+  auto* physics = new drs::DrsPhysicsList(config.halfBoxNm * nm, medium);
   runManager->SetUserInitialization(physics);
 
   const G4int counterId = RegisterCounter();

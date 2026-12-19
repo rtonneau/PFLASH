@@ -193,6 +193,32 @@ void TestDoseStopsAndPostBeam()
   CHECK_THROWS(Read(kPoisson + "postBeamNs = 5\n"), "not used by mode poisson");
 }
 
+void TestMedium()
+{
+  // Default: pH 7 buffer, no O2 (the behaviour before these keys existed).
+  const auto base = Read(kDose);
+  CHECK(base.medium.acidBaseBuffer && base.medium.pH == 7.0 && base.medium.o2Percent == 0);
+  CHECK(base.medium.O2Molar() == 0);
+
+  const auto unbuffered = Read(kDose + "pH = none\no2Percent = 21\n");
+  CHECK(!unbuffered.medium.acidBaseBuffer);
+  CHECK(std::abs(unbuffered.medium.O2Molar() - 0.21 * 0.0013) < 1e-12);
+  CHECK(Read(kDose + "pH = 5.5\n").medium.pH == 5.5);
+  // Every mode takes them.
+  CHECK(!Read(kPoisson + "pH = none\n").medium.acidBaseBuffer);
+
+  CHECK(base.medium.chemistry == "PureWater");
+  CHECK(Read(kDose + "chemistry = UhdrExample\n").medium.chemistry == "UhdrExample");
+  CHECK(Read(kDose + "chemistry = Tonneau2025\n").medium.chemistry == "Tonneau2025");
+  CHECK_THROWS(Read(kDose + "chemistry = Other\n"), "must be PureWater, UhdrExample or Tonneau2025");
+
+  CHECK_THROWS(Read(kDose + "pH = 14\n"), "must be in (0, 14) or none");
+  CHECK_THROWS(Read(kDose + "pH = 0\n"), "must be in (0, 14) or none");
+  CHECK_THROWS(Read(kDose + "pH = neutral\n"), "pH");
+  CHECK_THROWS(Read(kDose + "o2Percent = -1\n"), "must be in [0, 100]");
+  CHECK_THROWS(Read(kDose + "o2Percent = 101\n"), "must be in [0, 100]");
+}
+
 void TestRejections()
 {
   // Syntax.
@@ -297,6 +323,7 @@ int main()
   TestPoisson();
   TestDoseCutoff();
   TestDoseStopsAndPostBeam();
+  TestMedium();
   TestRejections();
   TestRecordGrid();
   std::puts("HistoryConfigTest passed");

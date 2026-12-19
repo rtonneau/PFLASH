@@ -38,9 +38,9 @@ static_assert(G4VERSION_NUMBER == 1143,
 namespace drs
 {
 
-DrsPhysicsList::DrsPhysicsList(G4double reflectingHalfSide)
+DrsPhysicsList::DrsPhysicsList(G4double reflectingHalfSide, const PureWaterMedium& medium)
   : fEmDnaPhysics(std::make_unique<G4EmDNAPhysics_option2>(/*verbose*/ 0)),
-    fChemistry(std::make_unique<PureWaterChemistryList>(PureWaterChemistryList::kDefaultPH))
+    fChemistry(std::make_unique<PureWaterChemistryList>(medium))
 {
   if (!(reflectingHalfSide >= 0))
     G4Exception("DrsPhysicsList::DrsPhysicsList", "DRS_REFLECTING_BOX", FatalErrorInArgument,
