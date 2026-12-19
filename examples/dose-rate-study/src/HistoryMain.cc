@@ -609,7 +609,8 @@ drs::JsonValue MakeLedger(const LedgerInput& in)
   root.Set("compatibilityTag", JsonValue::String(drs::kPacketCompatibilityTag));
   root.Set("geant4Version", JsonValue::String(G4Version));
   root.Set("physics", JsonValue::String("G4EmDNAPhysics_option2"));
-  root.Set("chemistry", JsonValue::String("PureWater (copied network + bulk reactions), IRT_syn"));
+  root.Set("chemistry", JsonValue::String(config.medium.chemistry + " (copied network + bulk reactions), IRT_syn"));
+  root.Set("chemistryNetwork", JsonValue::String(config.medium.chemistry));
   root.Set("chemistryTimeStepModel", JsonValue::String("IRT_syn"));
   // Built against a kernel with RegisterSourceActivation (source-contacts patch).
   root.Set("sourceActivation", JsonValue::Bool(DRS_HAS_SOURCE_ACTIVATION != 0));
@@ -859,6 +860,7 @@ int Run(int argc, char** argv)
   runManager->SetUserInitialization(new drs::HistoryDetectorConstruction(config.worldHalfSideNm * nm));
   drs::PureWaterMedium medium;
   medium.acidBaseBuffer = config.medium.acidBaseBuffer;
+  medium.chemistry = config.medium.chemistry;
   medium.pH = config.medium.pH;
   medium.o2Molar = config.medium.O2Molar();
   auto* physics = new drs::DrsPhysicsList(config.halfBoxNm * nm, medium);

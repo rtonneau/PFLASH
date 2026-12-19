@@ -44,7 +44,7 @@ struct Entry
 };
 
 const std::set<std::string> kCommonKeys{"mode", "libraryDir", "chemistrySeed", "worldHalfSideUm", "halfBoxUm",
-                                        "progressIntervalS", "pH", "o2Percent"};
+                                        "progressIntervalS", "pH", "o2Percent", "chemistry"};
 const std::set<std::string> kTimedKeys{"endpointNs", "gridMinAgeNs", "gridPointsPerDecade"};  // not doseCutoff
 const std::set<std::string> kScheduleKeys{"scheduleFile"};
 const std::set<std::string> kSingleKeys{"singleSource"};
@@ -273,6 +273,13 @@ HistoryConfig ReadHistoryConfig(std::istream& in, const std::filesystem::path& b
       config.medium.pH = entries.Number("pH");
       Require(config.medium.pH > 0 && config.medium.pH < 14, entries.Where("pH") + "must be in (0, 14) or none");
     }
+  }
+  if (entries.Has("chemistry"))
+  {
+    config.medium.chemistry = entries.Get("chemistry").value;
+    const auto& name = config.medium.chemistry;
+    Require(name == "PureWater" || name == "UhdrExample" || name == "Tonneau2025",
+            entries.Where("chemistry") + "must be PureWater, UhdrExample or Tonneau2025");
   }
   if (entries.Has("o2Percent"))
   {

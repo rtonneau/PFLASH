@@ -2,6 +2,8 @@
 
 #include "ChemistryTypes.hh"
 #include "PureWaterReactions.hh"
+#include "Tonneau2025Reactions.hh"
+#include "UhdrExampleReactions.hh"
 
 #include "G4ChemDissociationChannels_option1.hh"
 #include "G4DNABoundingBox.hh"
@@ -44,6 +46,30 @@ const G4MolecularConfiguration* Conf(const G4String& name)
     G4Exception("PureWaterChemistryList", "DRS_MISSING_SPECIES", FatalException,
                 ("unknown species configuration: " + name).c_str());
   return configuration;
+}
+
+struct Network
+{
+  const char* name;
+  void (*buildReactions)(G4DNAMolecularReactionTable*);
+  ChemistryTypes::BulkReactionList (*buildBulkReactions)();
+  void (*constructMolecules)();  // extra molecules, or nullptr
+};
+
+const Network& FindNetwork(const std::string& name)
+{
+  static const Network networks[] = {
+    {"PureWater", &PureWaterReactions::BuildPureWaterReactions, &PureWaterReactions::BuildPureWaterBulkReactions,
+     nullptr},
+    {"UhdrExample", &UhdrExampleReactions::BuildUhdrExampleReactions,
+     &UhdrExampleReactions::BuildUhdrExampleBulkReactions, nullptr},
+    {"Tonneau2025", &Tonneau2025Reactions::BuildTonneau2025Reactions,
+     &Tonneau2025Reactions::BuildTonneau2025BulkReactions, &Tonneau2025Reactions::ConstructTonneau2025Molecules}};
+  for (const auto& network : networks)
+    if (name == network.name) return network;
+  G4Exception("PureWaterChemistryList", "DRS_CHEMISTRY", FatalErrorInArgument,
+              ("unknown chemistry: " + name).c_str());
+  return networks[0];
 }
 
 // Same conversion as the main project's DnaChemistryList (MakeBulkReactionData).
@@ -116,6 +142,7 @@ void PureWaterChemistryList::ConstructMolecule()
   // Required by G4DNAScavengerProcess (member init: GetConfiguration("H2O")).
   if (G4MoleculeTable::Instance()->GetConfiguration("H2O", false) == nullptr)
     G4MoleculeTable::Instance()->CreateConfiguration("H2O", G4H2O::Definition());
+  if (const auto construct = FindNetwork(fWorld->GetMedium().chemistry).constructMolecules) construct();
 }
 
 void PureWaterChemistryList::ConstructDissociationChannels()
@@ -129,7 +156,7 @@ void PureWaterChemistryList::ConstructReactionTable(G4DNAMolecularReactionTable*
   fWorld->ConstructChemistryComponents();
   // No mesoscopic stage, so the bulk reactions stay out of the reaction table
   // (the particle-based stage uses them only through G4DNAScavengerProcess).
-  PureWaterReactions::BuildPureWaterReactions(reactionTable);
+  FindNetwork(fWorld->GetMedium().chemistry).buildReactions(reactionTable);
 }
 
 void PureWaterChemistryList::ConstructTimeStepModel(G4DNAMolecularReactionTable* /*reactionTable*/)
@@ -189,7 +216,7 @@ void PureWaterChemistryList::RegisterBulkReactionProcesses()
   auto* helper = G4PhysicsListHelper::GetPhysicsListHelper();
   // Registered on each configuration's own definition (OHm, Om, HO2m, O2m and
   // O3m have private definitions, see the main project's DnaChemistryList).
-  for (const auto& entry : PureWaterReactions::BuildPureWaterBulkReactions())
+  for (const auto& entry : FindNetwork(fWorld->GetMedium().chemistry).buildBulkReactions())
   {
     const auto* molecule = Conf(entry.molecule);
     auto* process = new G4DNAScavengerProcess("G4DNAScavengerProcess", *fWorld->GetChemistryBoundary());

@@ -207,6 +207,11 @@ void TestMedium()
   // Every mode takes them.
   CHECK(!Read(kPoisson + "pH = none\n").medium.acidBaseBuffer);
 
+  CHECK(base.medium.chemistry == "PureWater");
+  CHECK(Read(kDose + "chemistry = UhdrExample\n").medium.chemistry == "UhdrExample");
+  CHECK(Read(kDose + "chemistry = Tonneau2025\n").medium.chemistry == "Tonneau2025");
+  CHECK_THROWS(Read(kDose + "chemistry = Other\n"), "must be PureWater, UhdrExample or Tonneau2025");
+
   CHECK_THROWS(Read(kDose + "pH = 14\n"), "must be in (0, 14) or none");
   CHECK_THROWS(Read(kDose + "pH = 0\n"), "must be in (0, 14) or none");
   CHECK_THROWS(Read(kDose + "pH = neutral\n"), "pH");

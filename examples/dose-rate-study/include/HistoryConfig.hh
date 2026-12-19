@@ -30,6 +30,8 @@
 //                      lines during the chemistry, >= 0
 //   pH                 pH of the acid-base buffer, in (0, 14), or none   (default 7)
 //                      (none = unbuffered: no H3Op(B), OHm(B))
+//   chemistry          reaction network: PureWater, UhdrExample or      (default PureWater)
+//                      Tonneau2025
 //   o2Percent          dissolved O2 as % of air saturation at 1 atm O2, (default 0 = no O2)
 //                      0..100; bulk O2 = o2Percent / 100 * 1.3 mM (kH, as
 //                      the main project's /chem/env/scavenger O2 <v> %)
@@ -112,6 +114,7 @@ inline constexpr double kO2HenryMolarPerAtm = 0.0013;  // M at 100 % O2 (main pr
 
 struct MediumConfig
 {
+  std::string chemistry = "PureWater";  // reaction network
   bool acidBaseBuffer = true;  // false: pH = none
   double pH = 7.0;
   double o2Percent = 0;

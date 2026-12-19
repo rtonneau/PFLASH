@@ -8,6 +8,7 @@
 #                               last species.csv row is the chemistry end, beam-off
 #                               is a row too, and species_age.csv holds only the
 #                               last arrival
+#   [-DEXPECT_CHEMISTRY=<name>]  chemistryNetwork in ledger.json
 # The history itself fails on any activation, end or energy check; this script
 # checks that it said so, and what it wrote.
 include("${CMAKE_CURRENT_LIST_DIR}/HistoryTestInput.cmake")
@@ -47,6 +48,9 @@ if(EXPECT_STEADY_STATE)
   list(APPEND ledgerChecks "\"reached\": true" "\"stoppedEarly\": true")
 else()
   list(APPEND ledgerChecks "\"stoppedEarly\": false")
+endif()
+if(EXPECT_CHEMISTRY)
+  list(APPEND ledgerChecks "\"chemistryNetwork\": \"${EXPECT_CHEMISTRY}\"")
 endif()
 foreach(check ${ledgerChecks})
   string(FIND "${ledger}" "${check}" found)

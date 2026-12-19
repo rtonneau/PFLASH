@@ -16,7 +16,12 @@ including the doseCutoff mode (constant dose rate up to a set dose).
 - `PureWaterChemistryList`: the molecules and water dissociation of
   `G4ChemDissociationChannels_option1`, the copied PureWater reaction network,
   and the pH 7 acid-base buffer (`H3Op(B)`, `OHm(B)`, as per-molecule
-  `G4DNAScavengerProcess` with a `G4DNAScavengerMaterial`). No O2.
+  `G4DNAScavengerProcess` with a `G4DNAScavengerMaterial`). No O2 by default.
+- `history` can change these with the keys `chemistry` (`PureWater`,
+  `UhdrExample` or `Tonneau2025`), `pH` and `o2Percent`. The ledger records
+  them. `UhdrExampleReactions`, `Tonneau2025Reactions` and `Tonneau2025Table`
+  are copies of the PFLASH files. `Tonneau2025` R23 (H + H2O -> H2 + OH) is not
+  a bulk reaction, so it has no effect here.
 - IRT_syn time-step model only, no mesoscopic stage.
 - The bulk buffer has its own reservoir (500 um half side, the PFLASH
   default), not the 4 um box. Geant4 rounds the bulk molecule count down to

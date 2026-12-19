@@ -36,6 +36,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 
 #include "G4VChemistryWorld.hh"
 #include "G4VPhysicsConstructor.hh"
@@ -45,9 +46,10 @@
 namespace drs
 {
 
-// Bulk composition of the water: the pH buffer and dissolved O2.
+// Reaction network and bulk composition of the water: the pH buffer and dissolved O2.
 struct PureWaterMedium
 {
+  std::string chemistry = "PureWater";  // PureWater, UhdrExample or Tonneau2025 (adds HO3)
   G4double pH = 7.0;           // used only when acidBaseBuffer is true
   bool acidBaseBuffer = true;  // false: no H3Op(B), OHm(B)
   G4double o2Molar = 0;        // bulk O2, mol/L; 0 = none
