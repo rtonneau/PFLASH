@@ -277,8 +277,13 @@ HistoryConfig ReadHistoryConfig(std::istream& in, const std::filesystem::path& b
   if (entries.Has("bulkReactions"))
   {
     const auto value = entries.Get("bulkReactions").value;
-    Require(value == "full" || value == "legacy", entries.Where("bulkReactions") + "must be full or legacy");
+    Require(value == "full" || value == "fast" || value == "legacy",
+            entries.Where("bulkReactions") + "must be full, fast or legacy");
     config.medium.legacyBulk = value == "legacy";
+    config.medium.fastBulk = value == "fast";
+    Require(!config.medium.fastBulk ||
+                (config.medium.acidBaseBuffer && config.medium.pH >= 6.5 && config.medium.pH <= 10),
+            entries.Where("bulkReactions") + "fast needs a pH from 6.5 to 10");
   }
   if (entries.Has("chemistry"))
   {

@@ -28,6 +28,11 @@ including the doseCutoff mode (constant dose rate up to a set dose).
   similar rate act too slowly), only to reproduce older studies. The full
   treatment is costly with O2 at low dose rate or low pH: 20 tracks at 1 Gy/s,
   21 % O2 and pH 7 took 183 s instead of 19 s.
+- `bulkReactions = fast` (pH 6.5 to 10) avoids most of that cost. Near neutral
+  pH one form of each pair is rare; the main form then never converts, a rare
+  form made by a reaction still does, and O2- + O2- gets the rate of the
+  HO2/O2- mixture (6.1e5 /M/s at pH 7 with PureWater). Not validated against
+  `full` yet.
 - IRT_syn time-step model only, no mesoscopic stage.
 - The bulk buffer has its own reservoir (500 um half side, the PFLASH
   default), not the 4 um box. Geant4 rounds the bulk molecule count down to

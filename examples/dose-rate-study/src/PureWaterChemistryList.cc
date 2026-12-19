@@ -31,7 +31,9 @@
 #include "G4Scheduler.hh"
 #include "G4SystemOfUnits.hh"
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace drs
 {
@@ -83,6 +85,99 @@ G4DNAMolecularReactionData* MakeBulkReactionData(const G4MolecularConfiguration*
       (reaction.reactionType != 1 || ChemistryTypes::PartialReactionsEnabled()))
     data->SetReactionType(reaction.reactionType);
   return data;
+}
+
+// ---- Fast-equilibrium treatment (bulkReactions = fast) -----------------------
+// Near neutral pH one form of each pair is rare (HO2 0.6 %, HO2- and O- about
+// 0.002 % at pH 7) and lives microseconds or less. The full treatment spends
+// nearly all its time on the main form briefly turning into the rare one. Here
+// the main form does not convert; a rare form made by a reaction still does, at
+// its own rate. What the skipped excursions would do is lost, except for the
+// dismutation of O2-, which goes almost only through HO2: O2- + O2- gets the
+// rate of the mixture. For the other reactions the rare forms add below 1 %.
+
+struct AcidBasePair
+{
+  G4String acid, base;
+};
+
+const std::vector<AcidBasePair>& AcidBasePairs()
+{
+  static const G4String degreeSign = "\xC2\xB0";
+  static const std::vector<AcidBasePair> pairs = {
+    {"HO2" + degreeSign, "O2m"}, {"H2O2", "HO2m"}, {degreeSign + "OH", "Om"}};
+  return pairs;
+}
+
+bool Makes(const ChemistryTypes::BulkReaction& reaction, const G4String& product)
+{
+  return std::find(reaction.products.begin(), reaction.products.end(), product) != reaction.products.end();
+}
+
+// First-order rate at which `from` turns into `to` in the bulk.
+G4double ConversionRate(const ChemistryTypes::BulkReactionList& list, const G4String& from, const G4String& to,
+                        G4double pH)
+{
+  G4double rate = 0;
+  for (const auto& entry : list)
+    if (entry.molecule == from)
+      for (const auto& reaction : entry.reactions)
+        if (Makes(reaction, to))
+        {
+          if (reaction.partner == "H3Op(B)")
+            rate += reaction.rate * std::pow(10.0, -pH) * mole / liter;
+          else if (reaction.partner == "OHm(B)")
+            rate += reaction.rate * std::pow(10.0, pH - 14.0) * mole / liter;
+          else
+            rate += reaction.rate;  // H2O: first order
+        }
+  return rate;
+}
+
+G4double AcidFraction(const ChemistryTypes::BulkReactionList& list, const AcidBasePair& pair, G4double pH)
+{
+  const G4double toAcid = ConversionRate(list, pair.base, pair.acid, pH);
+  return toAcid / (toAcid + ConversionRate(list, pair.acid, pair.base, pH));
+}
+
+ChemistryTypes::BulkReactionList FastBulkReactions(ChemistryTypes::BulkReactionList list, G4double pH)
+{
+  const auto full = list;
+  for (const auto& pair : AcidBasePairs())
+  {
+    const G4double acid = AcidFraction(full, pair, pH);
+    if (std::min(acid, 1 - acid) > 0.02)
+      G4Exception("PureWaterChemistryList", "DRS_FAST_BULK", FatalErrorInArgument,
+                  ("both forms of " + pair.acid + "/" + pair.base + " exceed 2 % at this pH: use bulkReactions = full").c_str());
+    const G4String& mainForm = acid > 0.5 ? pair.acid : pair.base;
+    const G4String& rareForm = acid > 0.5 ? pair.base : pair.acid;
+    for (auto& entry : list)
+      if (entry.molecule == mainForm)
+        entry.reactions.erase(std::remove_if(entry.reactions.begin(), entry.reactions.end(),
+                                             [&](const auto& reaction) { return Makes(reaction, rareForm); }),
+                              entry.reactions.end());
+  }
+  list.erase(std::remove_if(list.begin(), list.end(), [](const auto& entry) { return entry.reactions.empty(); }),
+             list.end());
+  return list;
+}
+
+// Replaces the O2- + O2- rate by that of the HO2/O2- mixture at this pH. Rates
+// are k in rate = k [A][B], also for A = B, as everywhere in the tables.
+void SetFastDismutation(G4DNAMolecularReactionTable* table, const ChemistryTypes::BulkReactionList& bulk, G4double pH)
+{
+  const auto& pair = AcidBasePairs().front();
+  const auto* acid = Conf(pair.acid);
+  const auto* base = Conf(pair.base);
+  const G4double ratio = 1 / (1 / AcidFraction(bulk, pair, pH) - 1);  // [HO2] / [O2-]
+  auto* own = const_cast<G4DNAMolecularReactionData*>(table->GetReactionData(base, base));
+  const G4double rate = own->GetObservedReactionRateConstant() +
+                        ratio * table->GetReactionData(acid, base)->GetObservedReactionRateConstant() +
+                        ratio * ratio * table->GetReactionData(acid, acid)->GetObservedReactionRateConstant();
+  own->SetObservedReactionRateConstant(rate);
+  own->ComputeEffectiveRadius();
+  G4cout << "Fast acid-base treatment: HO2/O2- = " << ratio << ", O2- + O2- rate "
+         << rate / (1e-3 * m3 / (mole * s)) << " /M/s" << G4endl;
 }
 
 }  // namespace
@@ -157,7 +252,10 @@ void PureWaterChemistryList::ConstructReactionTable(G4DNAMolecularReactionTable*
   fWorld->ConstructChemistryComponents();
   // No mesoscopic stage, so the bulk reactions stay out of the reaction table
   // (the particle-based stage uses them only through G4DNAScavengerProcess).
-  FindNetwork(fWorld->GetMedium().chemistry).buildReactions(reactionTable);
+  const auto& medium = fWorld->GetMedium();
+  const auto& network = FindNetwork(medium.chemistry);
+  network.buildReactions(reactionTable);
+  if (medium.fastBulk) SetFastDismutation(reactionTable, network.buildBulkReactions(), medium.pH);
 }
 
 void PureWaterChemistryList::ConstructTimeStepModel(G4DNAMolecularReactionTable* /*reactionTable*/)
@@ -225,7 +323,10 @@ void PureWaterChemistryList::RegisterBulkReactionProcesses()
   //   rate act too slowly. Separate processes compete correctly.
   // Registered on each configuration's own definition (OHm, Om, HO2m, O2m and
   // O3m have private definitions, see the main project's DnaChemistryList).
-  for (const auto& entry : FindNetwork(fWorld->GetMedium().chemistry).buildBulkReactions())
+  const auto& medium = fWorld->GetMedium();
+  auto bulkReactions = FindNetwork(medium.chemistry).buildBulkReactions();
+  if (medium.fastBulk) bulkReactions = FastBulkReactions(bulkReactions, medium.pH);
+  for (const auto& entry : bulkReactions)
   {
     const auto* molecule = Conf(entry.molecule);
     auto* definition = const_cast<G4MoleculeDefinition*>(molecule->GetDefinition());
