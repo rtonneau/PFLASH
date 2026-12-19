@@ -44,7 +44,7 @@ struct Entry
 };
 
 const std::set<std::string> kCommonKeys{"mode", "libraryDir", "chemistrySeed", "worldHalfSideUm", "halfBoxUm",
-                                        "progressIntervalS"};
+                                        "progressIntervalS", "pH", "o2Percent"};
 const std::set<std::string> kTimedKeys{"endpointNs", "gridMinAgeNs", "gridPointsPerDecade"};  // not doseCutoff
 const std::set<std::string> kScheduleKeys{"scheduleFile"};
 const std::set<std::string> kSingleKeys{"singleSource"};
@@ -263,6 +263,22 @@ HistoryConfig ReadHistoryConfig(std::istream& in, const std::filesystem::path& b
   {
     config.progressIntervalS = entries.Number("progressIntervalS");
     Require(config.progressIntervalS >= 0, entries.Where("progressIntervalS") + "must be zero (off) or positive");
+  }
+  if (entries.Has("pH"))
+  {
+    if (entries.Get("pH").value == "none")
+      config.medium.acidBaseBuffer = false;
+    else
+    {
+      config.medium.pH = entries.Number("pH");
+      Require(config.medium.pH > 0 && config.medium.pH < 14, entries.Where("pH") + "must be in (0, 14) or none");
+    }
+  }
+  if (entries.Has("o2Percent"))
+  {
+    config.medium.o2Percent = entries.Number("o2Percent");
+    Require(config.medium.o2Percent >= 0 && config.medium.o2Percent <= 100,
+            entries.Where("o2Percent") + "must be in [0, 100]");
   }
 
   if (config.mode == HistoryMode::Deterministic || config.mode == HistoryMode::Single)

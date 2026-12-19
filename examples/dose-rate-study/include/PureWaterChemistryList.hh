@@ -25,9 +25,14 @@
 // and H2O(B) are never depleted (G4DNAScavengerMaterial::Reduce... ignores
 // them), so the bulk is given its own large reservoir volume (default half
 // side 500 um, the main project's water box): the buffer then acts at the
-// nominal concentrations. A bulk species that can be depleted (an O2
-// scavenger, for example) would need the tracked volume instead; this study
-// has none.
+// nominal concentrations. Bulk O2 (PureWaterMedium::o2Molar > 0) uses the
+// same reservoir: G4DNAScavengerMaterial does deplete it, one molecule per
+// reaction, but 1 Gy consumes about 0.3 uM of the 270 uM of air-saturated
+// water, so the reservoir concentration stays nominal either way.
+//
+// PureWaterMedium::acidBaseBuffer = false sets H3Op(B) and OHm(B) to 0
+// (unbuffered water): G4DNAScavengerProcess skips a bulk partner with no
+// molecule, and the H2O-partner reactions (hydrolysis) stay.
 #pragma once
 
 #include <memory>
@@ -40,28 +45,35 @@
 namespace drs
 {
 
+// Bulk composition of the water: the pH buffer and dissolved O2.
+struct PureWaterMedium
+{
+  G4double pH = 7.0;           // used only when acidBaseBuffer is true
+  bool acidBaseBuffer = true;  // false: no H3Op(B), OHm(B)
+  G4double o2Molar = 0;        // bulk O2, mol/L; 0 = none
+};
+
 class PureWaterChemistryWorld : public G4VChemistryWorld
 {
  public:
-  PureWaterChemistryWorld(G4double reservoirHalfSide, G4double pH);
+  PureWaterChemistryWorld(G4double reservoirHalfSide, const PureWaterMedium& medium);
   void ConstructChemistryBoundary() override;
   void ConstructChemistryComponents() override;
 
   G4double GetReservoirHalfSide() const { return fReservoirHalfSide; }
-  G4double GetPH() const { return fPH; }
+  const PureWaterMedium& GetMedium() const { return fMedium; }
 
  private:
   G4double fReservoirHalfSide;
-  G4double fPH;
+  PureWaterMedium fMedium;
 };
 
 class PureWaterChemistryList : public G4VUserChemistryList, public G4VPhysicsConstructor
 {
  public:
-  static constexpr G4double kDefaultPH = 7.0;
-
   // reservoirHalfSide: half side of the bulk reservoir cube (see above).
-  explicit PureWaterChemistryList(G4double pH = kDefaultPH, G4double reservoirHalfSide = 500 * CLHEP::um);
+  explicit PureWaterChemistryList(const PureWaterMedium& medium = {},
+                                  G4double reservoirHalfSide = 500 * CLHEP::um);
   ~PureWaterChemistryList() override;
 
   // G4VUserChemistryList

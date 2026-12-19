@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "G4VModularPhysicsList.hh"
+#include "PureWaterChemistryList.hh"
 #include "globals.hh"
 
 class G4DNABoundingBox;
@@ -40,7 +41,7 @@ class PureWaterChemistryList;
 class DrsPhysicsList : public G4VModularPhysicsList
 {
  public:
-  explicit DrsPhysicsList(G4double reflectingHalfSide = 0);
+  explicit DrsPhysicsList(G4double reflectingHalfSide = 0, const PureWaterMedium& medium = {});
   ~DrsPhysicsList() override;
 
   void ConstructParticle() override;

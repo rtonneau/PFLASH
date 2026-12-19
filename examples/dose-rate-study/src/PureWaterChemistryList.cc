@@ -60,14 +60,16 @@ G4DNAMolecularReactionData* MakeBulkReactionData(const G4MolecularConfiguration*
 
 }  // namespace
 
-PureWaterChemistryWorld::PureWaterChemistryWorld(G4double reservoirHalfSide, G4double pH)
-  : fReservoirHalfSide(reservoirHalfSide), fPH(pH)
+PureWaterChemistryWorld::PureWaterChemistryWorld(G4double reservoirHalfSide, const PureWaterMedium& medium)
+  : fReservoirHalfSide(reservoirHalfSide), fMedium(medium)
 {
   if (!(reservoirHalfSide > 0))
     G4Exception("PureWaterChemistryWorld", "DRS_RESERVOIR", FatalErrorInArgument,
                 "the bulk reservoir half side must be positive");
-  if (!(pH > 0 && pH < 14))
+  if (medium.acidBaseBuffer && !(medium.pH > 0 && medium.pH < 14))
     G4Exception("PureWaterChemistryWorld", "DRS_PH", FatalErrorInArgument, "pH must be in (0, 14)");
+  if (!(medium.o2Molar >= 0))
+    G4Exception("PureWaterChemistryWorld", "DRS_O2", FatalErrorInArgument, "bulk O2 must not be negative");
   ConstructChemistryBoundary();
 }
 
@@ -81,18 +83,21 @@ void PureWaterChemistryWorld::ConstructChemistryBoundary()
 void PureWaterChemistryWorld::ConstructChemistryComponents()
 {
   // Constants of the Geant4 UHDR ChemistryWorld, as in the main project's
-  // DnaChemistryWorld. No O2 and no other scavenger.
+  // DnaChemistryWorld: water, the pH buffer (0 without it) and bulk O2 (the
+  // "O2" configuration, the partner of the e_aq/H/Om + O2 bulk reactions).
   const G4double pKw = 14.0;
   const G4double waterConcentration_M = 55.3;
+  const G4double pH = fMedium.pH;
   fpChemicalComponent.clear();
   fpChemicalComponent[Conf("H2O(B)")] = waterConcentration_M / (mole * liter);
-  fpChemicalComponent[Conf("H3Op(B)")] = std::pow(10.0, -fPH) / (mole * liter);
-  fpChemicalComponent[Conf("OHm(B)")] = std::pow(10.0, -(pKw - fPH)) / (mole * liter);
+  fpChemicalComponent[Conf("H3Op(B)")] = fMedium.acidBaseBuffer ? std::pow(10.0, -pH) / (mole * liter) : 0.0;
+  fpChemicalComponent[Conf("OHm(B)")] = fMedium.acidBaseBuffer ? std::pow(10.0, -(pKw - pH)) / (mole * liter) : 0.0;
+  if (fMedium.o2Molar > 0) fpChemicalComponent[Conf("O2")] = fMedium.o2Molar / (mole * liter);
 }
 
-PureWaterChemistryList::PureWaterChemistryList(G4double pH, G4double reservoirHalfSide)
+PureWaterChemistryList::PureWaterChemistryList(const PureWaterMedium& medium, G4double reservoirHalfSide)
   : G4VUserChemistryList(true),
-    fWorld(std::make_unique<PureWaterChemistryWorld>(reservoirHalfSide, pH))
+    fWorld(std::make_unique<PureWaterChemistryWorld>(reservoirHalfSide, medium))
 {
   // The flag above marks this object as a G4VPhysicsConstructor, so the
   // chemistry manager releases it instead of deleting it (the physics list

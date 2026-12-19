@@ -15,7 +15,8 @@ Beam stops (`stopTracks` in study.json, with `--paired-blocks`): one config per 
 realization. The run of stop k delivers exactly k tracks (`trackCount = k`, no doseGy), realization r
 of every rate and stop uses block r of the library (packets r*K .. r*K + K - 1, K the largest stop)
 and the seeds base + r, so the run of stop k replays the first k arrivals of the run of the largest
-stop. `postBeamNs`, `ageGridArrivals` and `commonGridPointsPerDecade` are written when set.
+stop. `postBeamNs`, `ageGridArrivals`, `commonGridPointsPerDecade`, `pH` (a value or "none") and
+`o2Percent` are written when set.
 """
 import argparse
 import csv
@@ -43,6 +44,8 @@ DEFAULTS = {
     "postBeamNs": None,
     "ageGridArrivals": None,
     "commonGridPointsPerDecade": None,
+    "pH": None,          # "none" or a value; omitted = history's default (pH 7 buffer)
+    "o2Percent": None,   # omitted = no O2
 }
 MAX_SEED = 2147483647
 EV_TO_J = 1.602176634e-19
@@ -234,6 +237,10 @@ def config_text(study, run, library_path):
         lines.append("ageGridArrivals = %s" % study["ageGridArrivals"])
     if study.get("commonGridPointsPerDecade") is not None:
         lines.append("commonGridPointsPerDecade = %d" % int(study["commonGridPointsPerDecade"]))
+    if study.get("pH") is not None:
+        lines.append("pH = %s" % study["pH"])
+    if study.get("o2Percent") is not None:
+        lines.append("o2Percent = %r" % float(study["o2Percent"]))
     if float(study["progressIntervalS"]) > 0:
         lines.append("progressIntervalS = %r" % float(study["progressIntervalS"]))
     if run["snapshots"]:
