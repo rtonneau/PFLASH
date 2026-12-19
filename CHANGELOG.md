@@ -2,6 +2,11 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+- Add a `UhdrExample` chemistry (`/chem/select UhdrExample`): the PureWater reactions with the rate constants of the Geant4 11.4.3 `medical/dna/UHDR` example. `PureWater` differs from that example in 7 of its 9 primary reactions and is unchanged.
+- Fix `Tonneau2025`: R57, R66, R69 and R73 (solute + H2O) are now multiplied by the water concentration (55.5 mol/L). They were about 55 times too slow. Earlier `Tonneau2025` results used the slow values.
+
 ## 1.4.0 (2026-11-19)
 
 - The project is now PFLASH (continued from dnachem-min). Release assets are `PFLASH-win64.zip` and `PFLASH-linux-x64.tar.gz`; the architecture explorer is at https://rtonneau.github.io/PFLASH/explorer/; `/study` data live under `${STUDIES_ROOT}/PFLASH/`.

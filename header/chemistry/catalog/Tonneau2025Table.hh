@@ -42,8 +42,14 @@
 ///   - R58 (2 H2O -> H3O+ + OH-, 2.11e-5): the table gives no unit; it is
 ///     taken as M s^-1 (zero order in the solute, the water concentration
 ///     being absorbed in k). R59 (1.18e11) is its M^-1 s^-1 reverse.
-///   - R60, R62, R64, R57 (k < 1e6 with water on the left) are read as s^-1
-///     (water absorbed), as are R23, R66, R69, R71, R73; R53 and R55 as s^-1.
+///   - R57, R66, R69, R73 (solute + H2O, giving OH-) are M^-1 s^-1, to be
+///     multiplied by [H2O]: only then do they balance their reverse rows (R56,
+///     R67, R68, R72) at the pKa of the H3O+ rows (HO2 4.81, H 9.55, H2O2 and
+///     OH 11.73).
+///   - R60, R62, R64, R71 (giving H3O+) are s^-1 (water absorbed): they give
+///     those pKa values as they stand. R53 and R55 (decays) are s^-1.
+///   - R23 (H. + H2O -> H2 + OH., 11.0) is read as s^-1, but has no reverse row
+///     to check it against. If it is M^-1 s^-1 it is about 55 times too slow here.
 ///   - R43: the image shows the HO2- anion (O2- + HO2- -> O- + O2 + OH-),
 ///     not the HO2 radical.
 ///   - R56 prints the HO2 reactant without the radical dot; read as HO2.

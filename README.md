@@ -62,7 +62,7 @@ All before `/run/initialize`:
 
 | Command | Effect |
 |---|---|
-| `/chem/select PureWater\|BoscoloChem\|Tonneau2025\|Farokhi2023` | reaction network (default `PureWater`) |
+| `/chem/select PureWater\|BoscoloChem\|Tonneau2025\|Farokhi2023\|UhdrExample` | reaction network (default `PureWater`) |
 | `/process/chem/TimeStepModel SBS` | SBS instead of IRT_syn |
 | `/chem/meso/enable false` | no mesoscopic stage (end time 1 us instead of 1 s) |
 | `/chem/env/scavenger O2 21 %` | dissolved O2 |
