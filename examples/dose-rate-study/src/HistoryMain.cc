@@ -630,7 +630,7 @@ drs::JsonValue MakeLedger(const LedgerInput& in)
     mediumNode.Set("acidBaseBuffer", JsonValue::Bool(config.medium.acidBaseBuffer));
     mediumNode.Set("pH", config.medium.acidBaseBuffer ? JsonValue::Real(config.medium.pH) : JsonValue());
     mediumNode.Set("partnerSearch_us", JsonValue::Real(config.medium.partnerSearchUs));
-    mediumNode.Set("bulkReactions", JsonValue::String(config.medium.legacyBulk ? "legacy" : "full"));
+    mediumNode.Set("bulkReactions", JsonValue::String(config.medium.legacyBulk ? "legacy" : config.medium.fastBulk ? "fast" : "full"));
     mediumNode.Set("o2Percent", JsonValue::Real(config.medium.o2Percent));
     mediumNode.Set("o2_mM", JsonValue::Real(config.medium.O2Molar() * 1e3));
     root.Set("mediumSettings", mediumNode);
@@ -864,6 +864,7 @@ int Run(int argc, char** argv)
   medium.acidBaseBuffer = config.medium.acidBaseBuffer;
   medium.chemistry = config.medium.chemistry;
   medium.legacyBulk = config.medium.legacyBulk;
+  medium.fastBulk = config.medium.fastBulk;
   medium.partnerSearchInterval = config.medium.partnerSearchUs * us;
   medium.pH = config.medium.pH;
   medium.o2Molar = config.medium.O2Molar();

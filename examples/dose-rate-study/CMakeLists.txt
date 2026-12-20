@@ -247,18 +247,19 @@ endforeach()
 # Acid-base balance: 20 us after the beam, the HO2 share of HO2 + O2- must match
 # the pH (pKa 4.8): about 50 % at pH 4.8, 0.6 % at pH 7.
 foreach(network PureWater UhdrExample Tonneau2025)
-  foreach(case "4.8|30|70" "7|0|5")
+  foreach(case "4.8|30|70|full" "7|0|5|full" "7|0|5|fast")
     string(REPLACE "|" ";" case "${case}")
     list(GET case 0 pH)
     list(GET case 1 minShare)
     list(GET case 2 maxShare)
-    set(testName HistoryAcidBase${network}_pH${pH})
+    list(GET case 3 treatment)
+    set(testName HistoryAcidBase${network}_pH${pH}_${treatment})
     add_test(NAME ${testName}
       COMMAND ${CMAKE_COMMAND}
         -DHISTORY=$<TARGET_FILE:history>
         -DWORK_DIR=${drsTestOutput}/${testName}
         -DLIBRARY=${drsCaptureLibrary}
-        "-DCONFIG=${drsDoseConfig}|chemistry = ${network}|pH = ${pH}|o2Percent = 21|trackCount = 5|postBeamNs = 20000|steadyStateWindow = 0|ageGridArrivals = last"
+        "-DCONFIG=${drsDoseConfig}|chemistry = ${network}|pH = ${pH}|bulkReactions = ${treatment}|o2Percent = 21|trackCount = 5|postBeamNs = 20000|steadyStateWindow = 0|ageGridArrivals = last"
         -DEXPECT_TRACKS=5 -DEXPECT_POST_BEAM=ON -DMIN_HO2_SHARE=${minShare} -DMAX_HO2_SHARE=${maxShare}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistoryDose.cmake)
     set_tests_properties(${testName} PROPERTIES FIXTURES_REQUIRED DrsCaptureLibrary)
@@ -290,10 +291,11 @@ add_test(NAME HistorySnapshots
 set_tests_properties(HistorySnapshots PROPERTIES FIXTURES_REQUIRED DrsCaptureLibrary)
 
 # Partner search (PartnerSearch.hh): evenly placed molecules against the rate
-# equations. Without its corrections, only 5 of the expected 105 OH react.
+# equations. Without its corrections, fast reacts about 30 % too little and full
+# about 80 %.
 add_executable(UniformBox test/UniformBox.cc)
 target_link_libraries(UniformBox PRIVATE drsCore)
-foreach(case "full|300|3|0.3")
+foreach(case "fast|1000|1|0.15" "full|300|3|0.3")
   string(REPLACE "|" ";" case "${case}")
   list(GET case 0 treatment)
   list(GET case 1 count)

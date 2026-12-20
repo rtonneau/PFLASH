@@ -31,6 +31,10 @@
 //   pH                 pH of the acid-base buffer, in (0, 14), or none   (default 7)
 //                      (none = unbuffered: no H3Op(B), OHm(B))
 //   bulkReactions      full: every bulk reaction acts at its own rate.  (default full)
+//                      fast: the rare forms (below 2 % at this pH) of HO2/O2-,
+//                      H2O2/HO2- and OH/O- convert, the main forms do not; the
+//                      HO2/O2- dismutation gets its rate at this pH. Needs a
+//                      buffer and pH 6.5 to 10
 //                      legacy: as before 2026-12-19, HO2/O2-, H2O2/HO2- and OH/O-
 //                      never convert with pH; only to reproduce older studies
 //   chemistry          reaction network: PureWater, UhdrExample or      (default PureWater)
@@ -120,6 +124,7 @@ struct MediumConfig
   std::string chemistry = "PureWater";  // reaction network
   bool acidBaseBuffer = true;  // false: pH = none
   bool legacyBulk = false;     // bulkReactions = legacy
+  bool fastBulk = false;       // bulkReactions = fast
   double partnerSearchUs = 1;  // partner search repeated at least this often; 0 = never (always 0 with legacy)
   double pH = 7.0;
   double o2Percent = 0;

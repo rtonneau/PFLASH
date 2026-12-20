@@ -1,0 +1,4 @@
+figure: fast_vs_full_h2o2.png
+study: 2026-12-20__fast-acid-base-validation-2
+data: ${STUDIES_ROOT}/PFLASH/2026-12-20__fast-acid-base-validation-2/analysis/h2o2-fast-vs-full/output
+generated_by: examples/dose-rate-study/studies/fast_vs_full_analysis.py
