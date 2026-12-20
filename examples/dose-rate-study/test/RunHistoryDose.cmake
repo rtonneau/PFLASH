@@ -8,6 +8,7 @@
 #                               last species.csv row is the chemistry end, beam-off
 #                               is a row too, and species_age.csv holds only the
 #                               last arrival
+#   [-DMIN_HO2_SHARE=<%> -DMAX_HO2_SHARE=<%>]  HO2 / (HO2 + O2-) at the last time
 #   [-DEXPECT_CHEMISTRY=<name>]  chemistryNetwork in ledger.json
 # The history itself fails on any activation, end or energy check; this script
 # checks that it said so, and what it wrote.
@@ -168,3 +169,31 @@ endif()
 string(REGEX MATCH " molecules=([0-9]+)" moleculeMatch "${doneLine}")
 message(STATUS "doseCutoff: ${sourceCount} sources (${observedCount} observed), ${CMAKE_MATCH_1} molecules, "
                "${extrapolatedRows} extrapolated rows")
+
+# Acid-base balance of HO2 / O2- in the last species.csv rows.
+if(DEFINED MAX_HO2_SHARE)
+  set(ho2 -1)
+  set(o2m -1)
+  foreach(line IN LISTS lines)
+    string(REPLACE "," ";" fields "${line}")
+    list(GET fields 0 rowTime)
+    list(GET fields 1 rowSpecies)
+    list(GET fields 2 rowCount)
+    if(rowTime STREQUAL lastTime)
+      if(rowSpecies MATCHES "^HO_2.*\\^0$")
+        set(ho2 ${rowCount})
+      elseif(rowSpecies STREQUAL "O_2^-1")
+        set(o2m ${rowCount})
+      endif()
+    endif()
+  endforeach()
+  math(EXPR superoxide "${ho2} + ${o2m}")
+  if(ho2 LESS 0 OR o2m LESS 0 OR superoxide LESS 50)
+    message(FATAL_ERROR "too little HO2 + O2- to test the acid-base balance: ${ho2} + ${o2m}")
+  endif()
+  math(EXPR share "100 * ${ho2} / ${superoxide}")
+  message(STATUS "HO2 share ${share} % (${ho2} of ${superoxide})")
+  if(share LESS MIN_HO2_SHARE OR share GREATER MAX_HO2_SHARE)
+    message(FATAL_ERROR "HO2 share ${share} % is outside ${MIN_HO2_SHARE} to ${MAX_HO2_SHARE} %")
+  endif()
+endif()
