@@ -75,6 +75,7 @@ class PureWaterChemistryWorld : public G4VChemistryWorld
 class PureWaterChemistryList : public G4VUserChemistryList, public G4VPhysicsConstructor
 {
  public:
+  const PureWaterMedium& GetMedium() const;
   // reservoirHalfSide: half side of the bulk reservoir cube (see above).
   explicit PureWaterChemistryList(const PureWaterMedium& medium = {},
                                   G4double reservoirHalfSide = 500 * CLHEP::um);

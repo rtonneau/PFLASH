@@ -33,10 +33,12 @@ including the doseCutoff mode (constant dose rate up to a set dose).
   molecule made by a reaction with H3O+, OH- or H2O of the bulk, and looks for
   partners only within 0.5 um, without repeating the search. `history` corrects
   both: it searches again after each such reaction and at least every
-  `partnerSearchUs` (default 1; 0 = never). With evenly placed OH and O2-
+  `partnerSearchUs` (default 1; 0 = never). It also removes the step limit of
+  `G4ChemReboundTransportation`, which loses reactions near the walls. With evenly placed OH and O2-
   (1000 each, 1 ms) the OH that reacts is 0.98 to 1.00 of the rate equations;
   without the repeated search it is 0.70, with 10 us 0.87. `legacy` keeps the
-  old behaviour.
+  old behaviour. A shortfall of about 2 % remains at 1 us, because the search
+  ignores partners reflected by the walls (5 % at 3 us, 1 % at 0.3 us).
 - The bulk buffer has its own reservoir (500 um half side, the PFLASH
   default), not the 4 um box. Geant4 rounds the bulk molecule count down to
   `floor(N_A c V)` and computes the propensity from it. In a (4 um)^3 box,

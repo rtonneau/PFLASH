@@ -19,6 +19,18 @@ G4VParticleChange* ResamplingScavengerProcess::PostStepDoIt(const G4Track& track
   return change;
 }
 
+G4double UnlimitedReboundTransportation::AlongStepGetPhysicalInteractionLength(
+  const G4Track& track, G4double previousStepSize, G4double currentMinimumStep, G4double& currentSafety,
+  G4GPILSelection* selection)
+{
+  const G4double length = G4ChemReboundTransportation::AlongStepGetPhysicalInteractionLength(
+    track, previousStepSize, currentMinimumStep, currentSafety, selection);
+  auto* state = G4VITProcess::GetState<G4ITTransportationState>();
+  state->theInteractionTimeLeft = DBL_MAX;
+  state->fCandidateEndGlobalTime = DBL_MAX;
+  return length;
+}
+
 PartnerSearchClock::PartnerSearchClock(G4double interval)
   : G4VITProcess("PartnerSearchClock", fUserDefined), fInterval(interval)
 {

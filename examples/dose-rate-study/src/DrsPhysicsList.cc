@@ -2,6 +2,7 @@
 
 #include "DrsPhysicsTag.hh"
 #include "HistoryBoundedBrownianAction.hh"
+#include "PartnerSearch.hh"
 #include "PureWaterChemistryList.hh"
 
 #include "G4ChemReboundTransportation.hh"
@@ -128,8 +129,10 @@ void DrsPhysicsList::InstallReflectingBox()
       G4Exception("DrsPhysicsList::InstallReflectingBox", "DRS_REFLECTING_BOX", FatalException,
                   ("cannot remove the Brownian transport of " + name).c_str());
     fRemovedProcesses.emplace_back(brownian);
-    if (!helper->RegisterProcess(new G4ChemReboundTransportation("ChemReboundTransportation", fBox.get()),
-                                 molecule))
+    auto* rebound = fChemistry->GetMedium().partnerSearchInterval > 0
+                      ? new UnlimitedReboundTransportation("ChemReboundTransportation", fBox.get())
+                      : new G4ChemReboundTransportation("ChemReboundTransportation", fBox.get());
+    if (!helper->RegisterProcess(rebound, molecule))
       G4Exception("DrsPhysicsList::InstallReflectingBox", "DRS_REFLECTING_BOX", FatalException,
                   ("cannot register the rebound transport of " + name).c_str());
   }
