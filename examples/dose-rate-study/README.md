@@ -29,6 +29,14 @@ including the doseCutoff mode (constant dose rate up to a set dose).
   treatment is costly with O2 at low dose rate or low pH: 20 tracks at 1 Gy/s,
   21 % O2 and pH 7 took 183 s instead of 19 s.
 - IRT_syn time-step model only, no mesoscopic stage.
+- Partner search (`PartnerSearch.hh`). Geant4 11.4.3 gives no partner to a
+  molecule made by a reaction with H3O+, OH- or H2O of the bulk, and looks for
+  partners only within 0.5 um, without repeating the search. `history` corrects
+  both: it searches again after each such reaction and at least every
+  `partnerSearchUs` (default 1; 0 = never). With evenly placed OH and O2-
+  (1000 each, 1 ms) the OH that reacts is 0.98 to 1.00 of the rate equations;
+  without the repeated search it is 0.70, with 10 us 0.87. `legacy` keeps the
+  old behaviour.
 - The bulk buffer has its own reservoir (500 um half side, the PFLASH
   default), not the 4 um box. Geant4 rounds the bulk molecule count down to
   `floor(N_A c V)` and computes the propensity from it. In a (4 um)^3 box,

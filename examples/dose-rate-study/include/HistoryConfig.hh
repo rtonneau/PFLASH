@@ -120,6 +120,7 @@ struct MediumConfig
   std::string chemistry = "PureWater";  // reaction network
   bool acidBaseBuffer = true;  // false: pH = none
   bool legacyBulk = false;     // bulkReactions = legacy
+  double partnerSearchUs = 1;  // partner search repeated at least this often; 0 = never (always 0 with legacy)
   double pH = 7.0;
   double o2Percent = 0;
   double O2Molar() const { return o2Percent / 100.0 * kO2HenryMolarPerAtm; }

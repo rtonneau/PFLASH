@@ -51,6 +51,7 @@ struct PureWaterMedium
 {
   std::string chemistry = "PureWater";  // PureWater, UhdrExample or Tonneau2025 (adds HO3)
   bool legacyBulk = false;     // true: bulk reactions as before the acid-base fix (see .cc)
+  G4double partnerSearchInterval = 0;  // repeat the partner search at least this often; 0 = never
   G4double pH = 7.0;           // used only when acidBaseBuffer is true
   bool acidBaseBuffer = true;  // false: no H3Op(B), OHm(B)
   G4double o2Molar = 0;        // bulk O2, mol/L; 0 = none
