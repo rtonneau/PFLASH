@@ -233,6 +233,11 @@ PureWaterChemistryList::PureWaterChemistryList(const PureWaterMedium& medium, G4
 
 PureWaterChemistryList::~PureWaterChemistryList() = default;
 
+const PureWaterMedium& PureWaterChemistryList::GetMedium() const
+{
+  return fWorld->GetMedium();
+}
+
 void PureWaterChemistryList::ConstructMolecule()
 {
   G4ChemDissociationChannels_option1::ConstructMolecule();
