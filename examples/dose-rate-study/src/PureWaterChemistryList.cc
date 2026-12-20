@@ -1,6 +1,7 @@
 #include "PureWaterChemistryList.hh"
 
 #include "ChemistryTypes.hh"
+#include "PartnerSearch.hh"
 #include "PureWaterReactions.hh"
 #include "Tonneau2025Reactions.hh"
 #include "UhdrExampleReactions.hh"
@@ -285,6 +286,9 @@ void PureWaterChemistryList::ConstructProcess()
     if (molecule != G4H2O::Definition())
     {
       helper->RegisterProcess(new G4DNABrownianTransportation(), molecule);
+      if (fWorld->GetMedium().partnerSearchInterval > 0)
+        molecule->GetProcessManager()->AddDiscreteProcess(
+          new PartnerSearchClock(fWorld->GetMedium().partnerSearchInterval));
     }
     else
     {
@@ -337,7 +341,10 @@ void PureWaterChemistryList::RegisterBulkReactionProcesses()
       const bool first = process == nullptr;
       if (first || !legacy)
       {
-        process = new G4DNAScavengerProcess("G4DNAScavengerProcess", *fWorld->GetChemistryBoundary());
+        const bool makesMolecule =
+          std::any_of(reaction.products.begin(), reaction.products.end(),
+                      [](const G4String& product) { return product.find("(B)") == std::string::npos; });
+        process = new ResamplingScavengerProcess(*fWorld->GetChemistryBoundary(), makesMolecule && !legacy);
         process->SetReaction(molecule, MakeBulkReactionData(molecule, reaction, legacy));
         // The helper accepts one process of this sub-type per molecule; the
         // others go to the process manager, as the discrete processes they are.

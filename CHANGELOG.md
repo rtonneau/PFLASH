@@ -7,6 +7,7 @@ All notable changes to this project. Versions follow [semantic versioning](https
 - Add a `UhdrExample` chemistry (`/chem/select UhdrExample`): the PureWater reactions with the rate constants of the Geant4 11.4.3 `medical/dna/UHDR` example. `PureWater` differs from that example in 7 of its 9 primary reactions and is unchanged.
 - Fix `Tonneau2025`: R57, R66, R69 and R73 (solute + H2O) are now multiplied by the water concentration (55.5 mol/L). They were about 55 times too slow. Earlier `Tonneau2025` results used the slow values.
 - Fix `examples/dose-rate-study`: in `history`, HO2/O2-, H2O2/HO2- and OH/O- never converted with pH, and bulk reactions of similar rate (e_aq with H3O+ and H2O, without O2) acted too slowly. All earlier `history` results are affected; `bulkReactions = legacy` reproduces them.
+- Fix `examples/dose-rate-study`: in `history`, reactions between molecules were too slow after about 1 us (30 % too few over 1 ms in a uniform box), because Geant4 11.4.3 gives no partner to the products of bulk reactions and searches only within 0.5 um. All earlier `history` results beyond about 1 us are affected. New key `partnerSearchUs`.
 - Add `bulkReactions = fast` to `history`: a fast-equilibrium treatment of the acid-base pairs for pH 6.5 to 10, not validated yet.
 
 ## 1.4.0 (2026-11-19)

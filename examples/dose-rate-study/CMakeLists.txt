@@ -103,6 +103,7 @@ endif()
 # Physics and chemistry shared by capture and history.
 set(drsPhysicsSources
   src/DrsPhysicsList.cc
+  src/PartnerSearch.cc
   src/PureWaterChemistryList.cc
   src/PureWaterReactions.cc
   src/UhdrExampleReactions.cc
@@ -288,6 +289,25 @@ add_test(NAME HistorySnapshots
     -DBOX_HALF_SIDE_NM=2000
     -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistorySnapshots.cmake)
 set_tests_properties(HistorySnapshots PROPERTIES FIXTURES_REQUIRED DrsCaptureLibrary)
+
+# Partner search (PartnerSearch.hh): evenly placed molecules against the rate
+# equations. Without its corrections, fast reacts about 30 % too little and full
+# about 80 %.
+add_executable(UniformBox test/UniformBox.cc)
+target_link_libraries(UniformBox PRIVATE drsCore)
+foreach(case "fast|1000|1|0.15" "full|300|3|0.3")
+  string(REPLACE "|" ";" case "${case}")
+  list(GET case 0 treatment)
+  list(GET case 1 count)
+  list(GET case 2 milliseconds)
+  list(GET case 3 tolerance)
+  add_test(NAME HistoryUniform-${treatment}
+    COMMAND ${CMAKE_COMMAND}
+      -DHISTORY=$<TARGET_FILE:history> -DTOOL=$<TARGET_FILE:UniformBox>
+      -DWORK_DIR=${drsTestOutput}/history-uniform-${treatment}
+      -DTREATMENT=${treatment} -DCOUNT=${count} -DMILLISECONDS=${milliseconds} -DTOLERANCE=${tolerance}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/test/RunHistoryUniform.cmake)
+endforeach()
 
 # The Geant4 DLLs of the install found through Geant4_DIR go first on PATH, so
 # another Geant4 on the user's PATH is never loaded by mistake.

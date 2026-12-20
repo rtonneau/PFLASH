@@ -44,7 +44,8 @@ struct Entry
 };
 
 const std::set<std::string> kCommonKeys{"mode", "libraryDir", "chemistrySeed", "worldHalfSideUm", "halfBoxUm",
-                                        "progressIntervalS", "pH", "o2Percent", "chemistry", "bulkReactions"};
+                                        "progressIntervalS", "pH", "o2Percent", "chemistry", "bulkReactions",
+                                        "partnerSearchUs"};
 const std::set<std::string> kTimedKeys{"endpointNs", "gridMinAgeNs", "gridPointsPerDecade"};  // not doseCutoff
 const std::set<std::string> kScheduleKeys{"scheduleFile"};
 const std::set<std::string> kSingleKeys{"singleSource"};
@@ -284,6 +285,13 @@ HistoryConfig ReadHistoryConfig(std::istream& in, const std::filesystem::path& b
     Require(!config.medium.fastBulk ||
                 (config.medium.acidBaseBuffer && config.medium.pH >= 6.5 && config.medium.pH <= 10),
             entries.Where("bulkReactions") + "fast needs a pH from 6.5 to 10");
+  }
+  if (config.medium.legacyBulk) config.medium.partnerSearchUs = 0;
+  if (entries.Has("partnerSearchUs"))
+  {
+    config.medium.partnerSearchUs = entries.Number("partnerSearchUs");
+    Require(config.medium.partnerSearchUs == 0 || config.medium.partnerSearchUs >= 0.01,
+            entries.Where("partnerSearchUs") + "must be 0 (never) or at least 0.01");
   }
   if (entries.Has("chemistry"))
   {
