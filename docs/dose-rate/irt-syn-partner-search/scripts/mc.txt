@@ -1,0 +1,7 @@
+Installed 3 packages in 1.61s
+T 3.0 us images False: reacted/exact 0.952±0.003
+T 3.0 us images True: reacted/exact 0.998±0.003
+T 1.0 us images False: reacted/exact 0.978±0.004
+T 1.0 us images True: reacted/exact 0.999±0.004
+T 0.3 us images False: reacted/exact 0.987±0.007
+T 0.3 us images True: reacted/exact 0.998±0.008

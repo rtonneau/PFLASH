@@ -1,0 +1,210 @@
+diff --git a/examples/dose-rate-study/src/ActivationObserver.cc b/.scratch/diag/src/ActivationObserver.cc
+index 54f69f6..6d6c683 100644
+--- a/examples/dose-rate-study/src/ActivationObserver.cc
++++ b/.scratch/diag/src/ActivationObserver.cc
+@@ -1,3 +1,14 @@
++#include <iomanip>
++#include "G4TrackingInformation.hh"
++#include "G4VITProcess.hh"
++#include "G4IT.hh"
++#include <set>
++#include <cstdlib>
++#include <map>
++#include "G4Scheduler.hh"
++#include "G4IRTUtils.hh"
++#include "G4ChemicalMoleculeFinder.hh"
++#include "G4SystemOfUnits.hh"
+ #include "ActivationObserver.hh"
+ 
+ #include <algorithm>
+@@ -332,8 +343,54 @@ void ActivationObserver::ReportProgress(G4bool force)
+          << " steps=" << scheduler->GetNbSteps() << G4endl;
+ }
+ 
++void ActivationObserver::UserPreTimeStepAction()
++{
++  auto* sch = G4Scheduler::Instance();
++  if (!sch->IsInteractionStep()) return;
++  std::map<std::string, int> who;
++  for (auto* t : *G4ITTrackHolder::Instance()->GetMainList())
++    if (GetIT(t)->GetTrackingInfo()->IsLeadingStep())
++    {
++      auto* p = t->GetStep()->GetPostStepPoint()->GetProcessDefinedStep();
++      ++who[(p ? p->GetProcessName() : G4String("none")) + "/" + GetMolecule(*t)->GetName()];
++    }
++  if (who.size() == 1 && who.begin()->second < 5)
++    G4cout << std::setprecision(15) << "LEAD " << sch->GetGlobalTime() / CLHEP::ns << " dt " << sch->GetTimeStep() / CLHEP::ns << " " << who.begin()->first << G4endl;
++}
++
+ void ActivationObserver::UserPostTimeStepAction()
+ {
++  static const char* on = std::getenv("DRS_DIAG");
++  static double expected = 0, uniform = 0, last = 0;
++  if (on)
++  {
++    // expected reactions in the coming interval, from the actual positions; and for a uniform distribution
++    const double now = G4Scheduler::Instance()->GetGlobalTime() / CLHEP::ns;
++    const double T = 1000.;  // ns
++    if (std::floor(now / T + 1e-6) > last)
++    {
++      last = std::floor(now / T + 1e-6);
++      std::vector<std::pair<int, G4ThreeVector>> m;
++      for (auto* t : *G4ITTrackHolder::Instance()->GetMainList())
++      {
++        const auto& name = GetMolecule(*t)->GetMolecularConfiguration()->GetName();
++        if (t->GetTrackStatus() != fAlive) continue;
++        if (name == "\xC2\xB0OH^0") m.push_back({0, t->GetPosition() / CLHEP::nm});
++        else if (name == "O_2^-1") m.push_back({1, t->GetPosition() / CLHEP::nm});
++      }
++      for (size_t i = 0; i < m.size(); ++i) for (size_t j = i + 1; j < m.size(); ++j)
++      {
++        if (m[i].first && m[j].first) continue;
++        const bool same = m[i].first == m[j].first;
++        const double k = (same ? 1.1e10 : 1.07e10) / 6.02214076e23 * 1e24 * 1e-9;  // nm3/ns
++        const double D = same ? 4.4 : 3.95;                                       // nm2/ns
++        const double R = k / (4 * 3.14159265 * D), r = (m[i].second - m[j].second).mag();
++        uniform += k * T / 64e9;
++        if (r > R) expected += R / r * std::erfc((r - R) / (2 * std::sqrt(D * T)));
++      }
++    }
++    if (now > 9.9995e6 && last < 1e9) { G4cout << "EXPECT positions " << expected << " uniform " << uniform << G4endl; last = 2e9; }
++  }
+   if (!fFailure.empty()) return;
+   ReportProgress(false);
+   {
+diff --git a/examples/dose-rate-study/include/ActivationObserver.hh b/.scratch/diag/include/ActivationObserver.hh
+index 6a7481b..cb1d032 100644
+--- a/examples/dose-rate-study/include/ActivationObserver.hh
++++ b/.scratch/diag/include/ActivationObserver.hh
+@@ -142,6 +142,7 @@ class ActivationObserver : public G4UserTimeStepAction
+ 
+   void StartProcessing() override;
+   void NewStage() override;
++  void UserPreTimeStepAction() override;
+   void UserPostTimeStepAction() override;
+   void UserReactionAction(const G4Track& trackA, const G4Track& trackB,
+                           const std::vector<G4Track*>* products) override;
+diff --git a/examples/dose-rate-study/src/PureWaterChemistryList.cc b/.scratch/diag/src/PureWaterChemistryList.cc
+index c74b56c..b4cf2a2 100644
+--- a/examples/dose-rate-study/src/PureWaterChemistryList.cc
++++ b/.scratch/diag/src/PureWaterChemistryList.cc
+@@ -34,8 +34,53 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <iomanip>
+ #include <vector>
+ 
++#include "G4DNAIndependentReactionTimeStepper.hh"
++#include "G4DNAMakeReaction.hh"
++#include "G4ITTrackHolder.hh"
++#include "G4Molecule.hh"
++#include <cmath>
++#include <iomanip>
++namespace {
++struct TraceStepper : G4DNAIndependentReactionTimeStepper
++{
++  double pg = 0, pw = 0; long due = 0, beyond = 0, calls = 0, prepared = 0; double expected = 0, sampledTimes[4] = {}; bool done = false;
++  G4double CalculateMinTimeStep(G4double g, G4double d) override
++  {
++    const bool fresh = G4Scheduler::Instance()->IsInteractionStep();
++    static double pr = -1; static size_t pn = 0;
++    const size_t now = G4ITTrackHolder::Instance()->GetMainList()->size();
++    if (pr > 0) G4cout << std::setprecision(15) << "DUE at " << pg << " in " << pr << " came " << g - pg << " inter " << fresh << " molecules " << pn << " -> " << now << " wait " << pw << std::setprecision(6) << G4endl;
++    pr = -1;
++    prepared += fresh;
++    G4double r = G4DNAIndependentReactionTimeStepper::CalculateMinTimeStep(g, d);
++    const double T = 1000 * CLHEP::ns; double wait = (std::floor(g / T + 1e-9) + 1) * T - g;
++    if (r < wait) { pw = wait; pg = g; pr = r; pn = now; ++due; sampledTimes[std::min(3, int(4 * r / T))]++; }
++    if (fresh)
++    {
++      std::vector<std::pair<int, G4ThreeVector>> m;
++      for (auto* t : *G4ITTrackHolder::Instance()->GetMainList())
++      {
++        const auto& name = GetMolecule(*t)->GetMolecularConfiguration()->GetName();
++        if (name == "\xC2\xB0OH^0") m.push_back({0, t->GetPosition() / CLHEP::nm});
++        else if (name == "O_2^-1") m.push_back({1, t->GetPosition() / CLHEP::nm});
++      }
++      for (size_t i = 0; i < m.size(); ++i) for (size_t j = i + 1; j < m.size(); ++j)
++      {
++        if (m[i].first && m[j].first) continue;
++        const bool same = m[i].first == m[j].first;
++        const double k = (same ? 1.1e10 : 1.07e10) / 6.02214076e23 * 1e24 * 1e-9, D = same ? 4.4 : 3.95;
++        const double R = k / (4 * 3.14159265 * D), q = (m[i].second - m[j].second).mag();
++        if (q > R) expected += R / q * std::erfc((q - R) / (2 * std::sqrt(D * wait / CLHEP::ns)));
++      }
++    }
++    if (g > 9.9985e6 * CLHEP::ns && !done) { done = true; G4cout << "TRACE due " << due << " expected " << expected << " prepared " << prepared << " quarters " << sampledTimes[0] << " " << sampledTimes[1] << " " << sampledTimes[2] << " " << sampledTimes[3] << G4endl; }
++    return r;
++  }
++};
++}
+ namespace drs
+ {
+ 
+@@ -233,11 +278,6 @@ PureWaterChemistryList::PureWaterChemistryList(const PureWaterMedium& medium, G4
+ 
+ PureWaterChemistryList::~PureWaterChemistryList() = default;
+ 
+-const PureWaterMedium& PureWaterChemistryList::GetMedium() const
+-{
+-  return fWorld->GetMedium();
+-}
+-
+ void PureWaterChemistryList::ConstructMolecule()
+ {
+   G4ChemDissociationChannels_option1::ConstructMolecule();
+@@ -266,7 +306,8 @@ void PureWaterChemistryList::ConstructReactionTable(G4DNAMolecularReactionTable*
+ 
+ void PureWaterChemistryList::ConstructTimeStepModel(G4DNAMolecularReactionTable* /*reactionTable*/)
+ {
+-  RegisterTimeStepModel(new G4DNAIndependentReactionTimeModel(), 0);
++  RegisterTimeStepModel(new G4DNAIndependentReactionTimeModel("diag", std::make_unique<TraceStepper>(),
++                                                              std::make_unique<G4DNAMakeReaction>()), 0);
+ }
+ 
+ void PureWaterChemistryList::ConstructProcess()
+diff --git a/examples/dose-rate-study/src/PartnerSearch.cc b/.scratch/diag/src/PartnerSearch.cc
+index d5aca37..b2b5f57 100644
+--- a/examples/dose-rate-study/src/PartnerSearch.cc
++++ b/.scratch/diag/src/PartnerSearch.cc
+@@ -4,6 +4,8 @@
+ #include "G4Track.hh"
+ 
+ #include <cmath>
++#include <iomanip>
++#include "G4SystemOfUnits.hh"
+ 
+ namespace drs
+ {
+@@ -19,18 +21,6 @@ G4VParticleChange* ResamplingScavengerProcess::PostStepDoIt(const G4Track& track
+   return change;
+ }
+ 
+-G4double UnlimitedReboundTransportation::AlongStepGetPhysicalInteractionLength(
+-  const G4Track& track, G4double previousStepSize, G4double currentMinimumStep, G4double& currentSafety,
+-  G4GPILSelection* selection)
+-{
+-  const G4double length = G4ChemReboundTransportation::AlongStepGetPhysicalInteractionLength(
+-    track, previousStepSize, currentMinimumStep, currentSafety, selection);
+-  auto* state = G4VITProcess::GetState<G4ITTransportationState>();
+-  state->theInteractionTimeLeft = DBL_MAX;
+-  state->fCandidateEndGlobalTime = DBL_MAX;
+-  return length;
+-}
+-
+ PartnerSearchClock::PartnerSearchClock(G4double interval)
+   : G4VITProcess("PartnerSearchClock", fUserDefined), fInterval(interval)
+ {
+@@ -49,6 +39,11 @@ G4double PartnerSearchClock::PostStepGetPhysicalInteractionLength(const G4Track&
+   const G4double now = track.GetGlobalTime();
+   G4double wait = (std::floor(now / fInterval) + 1) * fInterval - now;
+   if (wait < 1e-6 * fInterval) wait += fInterval;  // rounding: this tick has just passed
++  static long c = 0;
++  const G4double g = G4Scheduler::Instance()->GetGlobalTime();
++  if (std::abs(g - now) > 1e-3 * CLHEP::ns && ++c < 30) G4cout << std::setprecision(14) << "STALE track " << track.GetTrackID() << " time " << now / CLHEP::ns << " global " << g / CLHEP::ns << " wait " << wait / CLHEP::ns << std::setprecision(6) << G4endl;
++  const G4double w2 = (std::floor(g / fInterval + 1e-9) + 1) * fInterval - g;
++  if (std::abs(w2 - wait) > 1e-3 * CLHEP::ns && ++c < 30) G4cout << std::setprecision(17) << "ODD track " << track.GetTrackID() << " time " << now << " global " << g << " wait " << wait << " expected " << w2 << std::setprecision(6) << G4endl;
+   return -wait;  // negative: a time, not a length
+ }
+ 
